@@ -1,0 +1,16 @@
+# Configuração local do editor/assistente (não faz parte do jogo)
+.claude/
+.vscode/
+.idea/
+
+# Cópias de segurança
+_backup*/
+*.bak
+
+# Lixo do sistema
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Netlify CLI
+.netlify/

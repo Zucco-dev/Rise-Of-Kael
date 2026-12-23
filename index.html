@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Rise of Kael</title>
+<meta name="theme-color" content="#14111a">
+<meta name="description" content="RPG de ação: Kael contra a escuridão que tomou Aurin.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preload" href="fonts/Cinzel.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="preload" href="fonts/Alegreya.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="style.css?v=15">
+</head>
+<body>
+  <canvas id="game" tabindex="0"></canvas>
+
+  <div id="hud-buttons">
+    <button data-panel="stats" title="Atributos (C)"><i data-ico="star"></i> Atributos<span class="badge" id="badge-points"></span></button>
+    <button data-panel="talents" title="Talentos (T)"><i data-ico="rune"></i> Talentos<span class="badge" id="badge-talents"></span></button>
+    <button data-panel="inventory" title="Inventário (I)"><i data-ico="bag"></i> Inventário</button>
+    <button data-panel="pause" title="Pausa (Esc)"><i data-ico="pause"></i></button>
+  </div>
+  <button id="quest-tracker" data-panel="quests" title="Abrir missões (M)" class="hidden"></button>
+  <button id="btn-potion" title="Usar poção (Q)"><i data-ico="potion"></i> <span id="potion-count">0</span></button>
+  <button id="btn-dodge" class="hidden" title="Esquivar"><i data-ico="wind"></i></button>
+  <div id="skill-buttons" class="hidden"></div>
+
+  <div id="title" class="hidden"></div>
+  <div id="toasts"></div>
+  <div id="tooltip" class="hidden"></div>
+  <div id="overlay" class="hidden"><div id="panel"></div></div>
+
+  <script src="js/config.js?v=15"></script>
+  <script src="js/icons.js?v=15"></script>
+  <script src="js/progress.js?v=15"></script>
+  <script src="js/audio.js?v=15"></script>
+  <script src="js/world.js?v=15"></script>
+  <script src="js/entities.js?v=15"></script>
+  <script src="js/events.js?v=15"></script>
+  <script src="js/story.js?v=15"></script>
+  <script src="js/render.js?v=15"></script>
+  <script src="js/scenery.js?v=15"></script>
+  <script src="js/smith.js?v=15"></script>
+  <script src="js/quests.js?v=15"></script>
+  <script src="js/atmos.js?v=15"></script>
+  <script src="js/titlescene.js?v=15"></script>
+  <script src="js/ui.js?v=15"></script>
+  <script src="js/input.js?v=15"></script>
+  <script src="js/main.js?v=15"></script>
+</body>
+</html>
