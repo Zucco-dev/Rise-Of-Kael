@@ -18,9 +18,11 @@ const Game = {
 function update(dt) {
   world.t += dt;
   updatePlayer(dt);
+  updateMoves(dt);
+  const wdt = dt * worldTimeScale();   // esquiva perfeita deixa os inimigos em câmera lenta
   updatePortals(dt);
   if (!world.Z.safe) {
-    for (const e of world.enemies) updateEnemy(e, dt);
+    for (const e of world.enemies) updateEnemy(e, wdt);
     for (let i = world.enemies.length - 1; i >= 0; i--) if (world.enemies[i].hp <= 0) world.enemies.splice(i, 1);
     // Inimigos não ficam um em cima do outro
     const en = world.enemies;
@@ -32,9 +34,9 @@ function update(dt) {
         a.x -= nx * push; a.y -= ny * push; b.x += nx * push; b.y += ny * push;
       }
     }
-    if (world.boss) updateBoss(world.boss, dt);
-    updateProjectiles(dt);
-    updateHazards(dt);
+    if (world.boss) updateBoss(world.boss, wdt);
+    updateProjectiles(wdt);
+    updateHazards(wdt);
 
     // Spawn rápido: quanto menos inimigos na tela, mais rápido nascem
     world.spawnTimer -= dt;
@@ -44,8 +46,8 @@ function update(dt) {
       world.spawnTimer = world.enemies.length < max / 2 ? 0.35 : 0.8;
     }
     if (!world.bossSpawned && world.kills >= world.Z.bossKills && world.t > ZONE_GRACE) spawnBoss();
-    updateZoneEvent(dt);
-    updatePhase2(dt);
+    updateZoneEvent(wdt);
+    updatePhase2(wdt);
   }
   updateSide(dt);
   revealFog();

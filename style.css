@@ -370,3 +370,8 @@ body.on-title #btn-dodge, body.on-title #skill-buttons { display: none !importan
   .branches, .ach-grid { grid-template-columns: 1fr; }
   #hud-buttons { flex-wrap: wrap; max-width: calc(100vw - 110px); }
 }
+
+/* Esconde o selo "Powered by Netlify" que a Netlify coloca no plano grátis */
+#nl-badge-frame {
+  display: none !important;
+}

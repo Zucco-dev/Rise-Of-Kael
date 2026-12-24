@@ -137,7 +137,7 @@ function baseWorld(id) {
   return {
     id, Z, w: Z.w, h: Z.h,
     obstacles: [], tufts: [], patches: [], portals: [], npcs: [],
-    enemies: [], corpses: [], pickups: [], projectiles: [], telegraphs: [], hazards: [], bombs: [],
+    enemies: [], corpses: [], pickups: [], projectiles: [], telegraphs: [], fires: [], blades: [], echoes: [], rings: [], hazards: [], bombs: [],
     boss: null, bossSpawned: false, kills: Z.endless ? 0 : (S.zoneKills[id] || 0), spawnTimer: 0,
     portalCooldown: 0.8, lockMsgT: 0, t: 0, floor: Z.endless ? S.abyssCheckpoint : 1,
     mult: zoneMult(id, Z.endless ? S.abyssCheckpoint : 1),

@@ -223,6 +223,7 @@ function viewBestiary() {
         <b>${D.name}${x.boss ? ` ${ico('crown')}` : ''}</b>
         <span class="muted small">${x.zone > 0 ? ZONES[x.zone].name : 'aparece em qualquer zona'}</span>
         <div class="small">Vida ${Math.round(D.hp)} · Dano ${Math.round(D.dmg)}</div>
+        ${D.tip ? `<div class="muted small">${D.tip}</div>` : ''}
         <div class="small" style="color:var(--gold)">${n} derrotado${n > 1 ? 's' : ''}</div></div>`;
     }).join('')}</div>`;
 }

@@ -76,6 +76,22 @@ const ENEMIES = {
   ladrao:    { name: 'Gnomo Ladrão',      look: 'thief',   hp: 90,   dmg: 0,  speed: 170, r: 13, xp: 40,  coins: [50, 70], ai: 'thief',
                pal: { body: '#4a6a2a', dark: '#2a3a18', eye: '#ffd84a', accent: '#c8961a' } },
 };
+// Um inimigo especial por zona, cada um com um truque (a lógica fica em moves.js)
+// split: vira dois ao morrer · stalk: invisível até atacar · regen: cura por segundo · guard: escudo na frente
+Object.assign(ENEMIES, {
+  gemeo:       { name: 'Slime Gêmeo',        look: 'twin',     hp: 70,  dmg: 11, speed: 78,  r: 18, xp: 10,  coins: [2, 4],   ai: 'hop', split: true,
+                 tip: 'Ao morrer, se divide em dois menores e mais rápidos.',
+                 pal: { body: '#2a8a86', dark: '#154a4a', eye: '#e8ffd0', accent: '#6ae0d0' } },
+  espreitador: { name: 'Espreitador',        look: 'stalker',  hp: 115, dmg: 23, speed: 118, r: 14, xp: 26,  coins: [3, 6],   ai: 'stalk',
+                 tip: 'Fica invisível até dar o bote. Depois do ataque, fica exposto por um instante.',
+                 pal: { body: '#2c2440', dark: '#151020', eye: '#ff5ad0', accent: '#a890c8' } },
+  devorador:   { name: 'Devorador de Cinzas', look: 'ghoul',   hp: 440, dmg: 38, speed: 82,  r: 20, xp: 66,  coins: [7, 13],  ai: 'tank', regen: 0.08,
+                 tip: 'Se cura sozinho quando para de apanhar. Não dê descanso a ele.',
+                 pal: { body: '#8a4038', dark: '#4a1e1c', eye: '#8aff7a', accent: '#c87a5a' } },
+  sentinela:   { name: 'Sentinela do Trono', look: 'sentinel', hp: 760, dmg: 50, speed: 84,  r: 19, xp: 125, coins: [13, 24], ai: 'guard',
+                 tip: 'O escudo segura golpes de frente. Ataque pelas costas ou quebre a guarda com o Golpe Final ou uma habilidade.',
+                 pal: { body: '#38405a', dark: '#1a1e2e', eye: '#ffb03a', accent: '#7a88a8' } },
+});
 const THIEF_CHANCE = 0.025;            // chance por spawn de aparecer um Gnomo Ladrão
 const THIEF_HP = [1, 1, 3, 6, 12, 20]; // vida do ladrão por tier de zona
 const THIEF_LIFE = 20;                 // segundos antes de fugir
@@ -118,21 +134,28 @@ const SKILLS = [
 ];
 
 // ---------- Talentos passivos (3 ramos; cada nó precisa do anterior do mesmo ramo) ----------
+// need: talento especial, só abre com esse tanto de pontos já gastos no ramo (efeitos em moves.js)
 const TALENT_BRANCHES = [
   { id: 'guerreiro', name: 'Guerreiro', icon: 'swords', color: '#ff7a5a', nodes: [
     { id: 'lamina',   name: 'Lâmina Afiada',  max: 3, desc: r => `+${6 * r}% de dano` },
     { id: 'execucao', name: 'Execução',       max: 3, desc: r => `+${15 * r}% de dano em inimigos com menos de 30% de vida` },
     { id: 'final',    name: 'Golpe Final',    max: 3, desc: r => `O 3º golpe do combo causa +${20 * r}% de dano` },
+    { id: 'brasas',   name: 'Rastro de Brasas', max: 3, need: 5, desc: r => `O Golpe Final deixa fogo no chão, que queima ${24 * r}% do seu dano por segundo` },
+    { id: 'vendaval', name: 'Lâmina de Vento',  max: 1, need: 8, desc: () => 'O Golpe Final lança um corte de vento que atravessa os inimigos (80% de dano)' },
   ] },
   { id: 'guardiao', name: 'Guardião', icon: 'shield', color: '#6aa8ff', nodes: [
     { id: 'pele',     name: 'Pele de Ferro',  max: 3, desc: r => `+${8 * r}% de vida máxima` },
     { id: 'couraca',  name: 'Couraça',        max: 3, desc: r => `-${5 * r}% de dano recebido` },
     { id: 'alquimia', name: 'Alquimia',       max: 3, desc: r => `Poções curam +${10 * r}% da vida` },
+    { id: 'revide',   name: 'Revide',           max: 3, need: 5, desc: r => `Ao levar dano, solta uma onda que empurra e causa ${50 * r}% de dano (a cada 4s)` },
+    { id: 'folego',   name: 'Último Fôlego',    max: 1, need: 8, desc: () => 'Um golpe mortal te deixa com 25% da vida em vez de te matar (a cada 90s)' },
   ] },
   { id: 'sombra', name: 'Sombra', icon: 'moon', color: '#b46bff', nodes: [
     { id: 'passos',   name: 'Passos Leves',   max: 3, desc: r => `Esquiva recarrega ${10 * r}% mais rápido` },
     { id: 'sorte',    name: 'Olho Certeiro',  max: 3, desc: r => `+${3 * r}% de crítico (e limite de crítico +${3 * r}%)` },
     { id: 'ganancia', name: 'Ganância',       max: 3, desc: r => `+${10 * r}% de moedas e XP` },
+    { id: 'eco',      name: 'Eco Sombrio',      max: 3, need: 5, desc: r => `A esquiva deixa uma sombra que explode (${[40, 70, 100][r - 1]}% de dano)` },
+    { id: 'reflexo',  name: 'Reflexo Mortal',   max: 1, need: 8, desc: () => 'A esquiva perfeita dura o dobro e adianta suas habilidades em 3s' },
   ] },
 ];
 
@@ -205,19 +228,19 @@ const ZONES = [
   { name: 'Vila de Aurin', safe: true, w: 1400, h: 1000, ground: '#2b362c', patch: '#25302a', tuft: '#3c4a3a',
     flowers: ['#8a7a3a', '#6a4a5a'], dark: 0.62, light: 260, ambient: 'firefly' },
   { name: 'Floresta Maldita', tier: 1, level: 1, w: 2400, h: 1700, ground: '#1f2e22', patch: '#1a271c', tuft: '#2d4230', flowers: ['#7a6a2a', '#4a5a6a'],
-    obstacle: 'tree', obstacleCount: 70, enemies: ['slime', 'slime', 'lobo', 'cogumelo'], maxEnemies: 20, boss: 'reiSlime', bossKills: 60,
+    obstacle: 'tree', obstacleCount: 70, enemies: ['slime', 'slime', 'lobo', 'cogumelo', 'gemeo'], maxEnemies: 20, boss: 'reiSlime', bossKills: 60,
     dark: 0.72, light: 250, ambient: 'firefly' },
   { name: 'Caverna Sombria', tier: 2, level: 7, w: 2400, h: 1700, ground: '#1e1b24', patch: '#18161e', tuft: '#2a2632', flowers: ['#3a8aaa'],
-    obstacle: 'rock', obstacleCount: 60, enemies: ['morcego', 'morcego', 'golem', 'aranha'], maxEnemies: 20, boss: 'golemAnciao', bossKills: 80,
+    obstacle: 'rock', obstacleCount: 60, enemies: ['morcego', 'morcego', 'golem', 'aranha', 'espreitador'], maxEnemies: 20, boss: 'golemAnciao', bossKills: 80,
     dark: 0.86, light: 220, ambient: 'dust' },
   { name: 'Deserto das Cinzas', tier: 3, level: 13, w: 2600, h: 1800, ground: '#3e3428', patch: '#352c22', tuft: '#4e4230', flowers: ['#6a2a1a'],
-    obstacle: 'cactus', obstacleCount: 50, enemies: ['escorpiao', 'escorpiao', 'mumia', 'cultista', 'verme'], maxEnemies: 22, boss: 'escorpiaoRei', bossKills: 90,
+    obstacle: 'cactus', obstacleCount: 50, enemies: ['escorpiao', 'escorpiao', 'mumia', 'cultista', 'verme', 'devorador'], maxEnemies: 22, boss: 'escorpiaoRei', bossKills: 90,
     dark: 0.66, light: 260, ambient: 'ash' },
   { name: 'Castelo Sombrio', tier: 4, level: 19, w: 2600, h: 1800, ground: '#201d28', patch: '#1a1822', tuft: '#2a2634', flowers: ['#6a1a2a'],
-    obstacle: 'pillar', obstacleCount: 50, enemies: ['esqueleto', 'cavaleiro', 'esqueleto', 'cultista', 'espectro'], maxEnemies: 22, boss: 'lordeSombrio', bossKills: 100,
+    obstacle: 'pillar', obstacleCount: 50, enemies: ['esqueleto', 'cavaleiro', 'esqueleto', 'cultista', 'espectro', 'sentinela'], maxEnemies: 22, boss: 'lordeSombrio', bossKills: 100,
     dark: 0.84, light: 230, ambient: 'ember' },
   { name: 'Abismo Infinito', tier: 5, level: 25, endless: true, w: 2200, h: 1600, ground: '#16121e', patch: '#120e18', tuft: '#241c30', flowers: ['#6a2a9a'],
-    obstacle: 'rock', obstacleCount: 45, enemies: ['escorpiao', 'mumia', 'esqueleto', 'cavaleiro', 'cultista', 'golem', 'verme', 'espectro'], maxEnemies: 24, bossKills: 25,
+    obstacle: 'rock', obstacleCount: 45, enemies: ['escorpiao', 'mumia', 'esqueleto', 'cavaleiro', 'cultista', 'golem', 'verme', 'espectro', 'espreitador', 'devorador', 'sentinela'], maxEnemies: 24, bossKills: 25,
     dark: 0.88, light: 240, ambient: 'dust' },
 ];
 

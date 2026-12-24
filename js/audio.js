@@ -18,6 +18,11 @@ const Snd = (() => {
     { root: 48, scale: [0, 2, 3, 5, 7, 8, 10], bpm: 74, wave: 'sawtooth', prog: [0, 5, 6, 4] },  // Castelo
     { root: 46, scale: [0, 1, 3, 5, 6, 8, 10], bpm: 90, wave: 'sawtooth', prog: [0, 1, 5, 4] },  // Abismo (lócrio)
   ];
+  // Tela inicial: tema próprio com melodia fixa (graus da escala por colcheia; null = pausa)
+  const _ = null;
+  THEMES.title = { root: 50, scale: [0, 2, 3, 5, 7, 8, 10], bpm: 60, wave: 'triangle', prog: [0, 5, 2, 6, 3, 0, 4, 4], melody: [
+    4, _, _, 3, 4, _, 7, _,   5, _, _, 4, 5, _, _, _,   4, _, _, 2, 4, _, 9, _,   8, _, _, 7, 6, _, _, _,
+    7, _, _, 5, 3, _, 5, _,   4, _, _, 2, 0, _, _, _,   1, _, 2, _, 3, _, 4, _,   6, _, _, _, 4, _, _, _] };
   // Tema de chefe de cada zona: escala própria, progressão e um riff fixo que repete (null = pausa)
   const BOSS_THEMES = [
     null,
@@ -86,6 +91,9 @@ const Snd = (() => {
   // ---------- Efeitos ----------
   const FX = {
     // Sons novos
+    perfect:  () => { tone({ type: 'sine', f: 1400, f2: 350, dur: 0.6, vol: 0.12 }); tone({ type: 'triangle', f: 1760, dur: 0.3, vol: 0.07 }); noise({ dur: 0.5, vol: 0.1, f: 3000, f2: 300, type: 'bandpass', q: 2 }); },
+    counter:  () => { tone({ type: 'sawtooth', f: 240, f2: 900, dur: 0.16, vol: 0.1 }); noise({ dur: 0.25, vol: 0.28, f: 4500, f2: 900, type: 'bandpass', q: 1.5 }); },
+    fire:     () => noise({ dur: 0.5, vol: 0.14, f: 500, f2: 1600, type: 'bandpass' }),
     thunder:  () => { noise({ dur: 2.2, vol: 0.18, f: 260, f2: 60, attack: 0.02 }); noise({ dur: 0.25, vol: 0.12, f: 1800, f2: 300, delay: 0.05 }); },
     relic:    () => { [0, 4, 7, 12].forEach((n, i) => tone({ type: 'sine', f: 660 * Math.pow(2, n / 12), dur: 0.5, vol: 0.09, delay: i * 0.07 })); },
     rescue:   () => { [0, 4, 7, 9, 12].forEach((n, i) => tone({ type: 'triangle', f: 440 * Math.pow(2, n / 12), dur: 0.35, vol: 0.1, delay: i * 0.09 })); },
@@ -176,7 +184,7 @@ const Snd = (() => {
       tone({ type: th.wave, f: midi(note(th, chord, -2)), dur: sd * 8, vol: 0.05, attack: 0.3, delay, bus: musicBus });
     }
     // Arpejo suave em passos aleatórios
-    const play = music.boss ? inBar % 2 === 0 || Math.random() < 0.3 : Math.random() < (music.zone === 0 ? 0.35 : 0.45);
+    const play = music.zone === 'title' ? false : music.boss ? inBar % 2 === 0 || Math.random() < 0.3 : Math.random() < (music.zone === 0 ? 0.35 : 0.45);
     if (play) {
       const degs = [0, 2, 4, 7];
       music.arpIdx = (music.arpIdx + (Math.random() < 0.7 ? 1 : 2)) % degs.length;
@@ -205,7 +213,18 @@ const Snd = (() => {
 
   function zoneFlavor(th, step, inBar, chord, delay, sd) {
     const z = music.zone;
-    if (z === 0) {
+    if (z === 'title') {
+      // Tela inicial: melodia de flauta com eco, harpa subindo no acorde e um sino distante
+      const m = th.melody[step];
+      if (m !== null) {
+        const f = midi(note(th, m, 1));
+        tone({ type: 'sine', f, dur: sd * 3.2, vol: 0.085, attack: 0.08, delay, bus: musicBus });
+        tone({ type: 'triangle', f, dur: sd * 2.4, vol: 0.03, attack: 0.05, delay, bus: musicBus });
+        tone({ type: 'sine', f, dur: sd * 2.5, vol: 0.025, attack: 0.08, delay: delay + sd * 1.5, bus: musicBus });
+      }
+      tone({ type: 'triangle', f: midi(note(th, chord + [0, 2, 4, 7, 9, 7, 4, 2][inBar], 0)), dur: sd * 1.6, vol: 0.032, delay, bus: musicBus });
+      if (step === 0 || step === 32) { tone({ type: 'sine', f: midi(note(th, 0, 2)), dur: 4, vol: 0.03, delay, bus: musicBus }); tone({ f: 55, f2: 40, dur: 1.4, vol: 0.2, delay, bus: musicBus }); }
+    } else if (z === 0) {
       // Vila: alaúde dedilhado e, de dia, passarinhos
       if (inBar === 0 || inBar === 3 || inBar === 6) tone({ type: 'triangle', f: midi(note(th, chord + [0, 4, 2][inBar / 3 | 0], 0)), dur: 0.35, vol: 0.04, delay, bus: musicBus });
       if (Math.random() < 0.04 && typeof nightAmount === 'function' && nightAmount() < 0.4) { const b = rand(2600, 3600); tone({ type: 'sine', f: b, f2: b * 1.3, dur: 0.08, vol: 0.015, delay, bus: musicBus }); tone({ type: 'sine', f: b * 1.1, f2: b * 1.4, dur: 0.07, vol: 0.012, delay: delay + 0.1, bus: musicBus }); }
@@ -228,7 +247,10 @@ const Snd = (() => {
       if (step % 16 === 0) tone({ type: 'sawtooth', f: midi(note(th, 1, -2)), dur: sd * 16, vol: 0.02, attack: 1, delay, bus: musicBus });
     }
   }
-  function setZone(id) { music.zone = id; music.arpIdx = 0; }
+  function setZone(id) {
+    if (id === 'title' && music.zone !== 'title') music.step = 0;   // a melodia começa do início
+    music.zone = id; music.arpIdx = 0;
+  }
   function setBoss(on) {
     music.boss = on;
     if (musicFilter) musicFilter.frequency.setTargetAtTime(on ? 3200 : 1800, ac.currentTime, 0.5);

@@ -4,11 +4,11 @@
    IMPORTANTE: ao publicar uma versão nova, aumente CACHE
    (ex.: 'kael-v3') para os jogadores receberem a atualização.
    ========================================================= */
-const CACHE = 'kael-v8';
+const CACHE = 'kael-v10';
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
   'js/config.js', 'js/icons.js', 'js/progress.js', 'js/audio.js', 'js/world.js', 'js/entities.js',
-  'js/events.js', 'js/story.js', 'js/render.js', 'js/scenery.js', 'js/smith.js', 'js/quests.js', 'js/atmos.js', 'js/titlescene.js', 'js/ui.js', 'js/input.js', 'js/main.js',
+  'js/events.js', 'js/story.js', 'js/render.js', 'js/scenery.js', 'js/smith.js', 'js/quests.js', 'js/atmos.js', 'js/moves.js', 'js/titlescene.js', 'js/ui.js', 'js/input.js', 'js/main.js',
   'fonts/Cinzel.ttf', 'fonts/Alegreya.ttf',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
 ];

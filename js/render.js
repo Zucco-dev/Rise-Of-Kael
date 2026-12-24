@@ -507,19 +507,19 @@ function drawCrown(y) {
 function drawCorpse(c) {
   const e = c.e, max = c.max || 0.45, p = 1 - c.t / max, look = e.D.look, k = e.r / 16;
   const a = Math.min(1, c.t / (max * 0.45));
-  if (look === 'slime' || look === 'mushroom') {
+  if (look === 'slime' || look === 'mushroom' || look === 'twin') {
     // Derrete numa poça
     ctx.globalAlpha = a * 0.8; ctx.fillStyle = e.D.pal.dark;
     ellipse(e.x, e.y + e.r * 0.5, e.r * (1 + p * 0.9), e.r * (0.35 + p * 0.15));
     ctx.globalAlpha = 1;
     drawEnemy(e, a * (1 - p * 0.6), p * 26, { squash: p });
-  } else if (look === 'ghost' || look === 'cultist') {
+  } else if (look === 'ghost' || look === 'cultist' || look === 'stalker') {
     // Some subindo
     drawEnemy(e, a, 0, { lift: p * 40 });
   } else if (look === 'bat') {
     // Cai girando
     drawEnemy(e, a, 0, { spin: p * 8 * c.rot, lift: -p * 20 });
-  } else if (look === 'golem' || look === 'skeleton' || look === 'knight') {
+  } else if (look === 'golem' || look === 'skeleton' || look === 'knight' || look === 'sentinel') {
     // Desmorona: afunda e se desfaz
     drawEnemy(e, a, p * 22 * k, { crumble: p });
   } else {
@@ -542,6 +542,7 @@ function drawEnemy(e, alpha = 1, sink = 0, death = null) {
   let spawnA = e.spawnT > 0 ? 1 - e.spawnT / (e.isBoss ? 1 : 0.5) : 1;
   if (e.mode === 'fadeout') spawnA *= Math.max(0, e.modeT / 0.35);
   if (e.mode === 'fadein') spawnA *= 1 - Math.max(0, e.modeT / 0.35);
+  if (e.vis !== undefined) spawnA *= e.vis;   // Espreitador invisível
   ctx.globalAlpha = alpha * spawnA;
 
   if (e.elite || e.isBoss) {
@@ -571,7 +572,7 @@ function drawEnemy(e, alpha = 1, sink = 0, death = null) {
   ctx.restore();
   ctx.globalAlpha = 1;
 
-  if (alpha < 1) return;
+  if (alpha < 1 || e.vis < 0.5) return;
   if (e.bite > 0) {
     const blink = Math.floor(Game.time * 20) % 2;
     outlinedText('!', e.x, e.y - z - e.r * 1.9 - 4, blink ? '#ff5a3a' : '#ffd84a', 20 * Math.max(1, k * 0.8));
@@ -762,7 +763,7 @@ function drawPlayer() {
     const dir = P.combo ? -1 : 1;
     swordAng = from + dir * A.arc * prog;
     const w = S.equip.arma;
-    const col = A.fin ? '#ffd84a' : (w && !w.wooden && w.rarity >= 1 ? RARITIES[w.rarity].color : '#ffffff');
+    const col = A.counter ? '#8ad7ff' : A.fin ? '#ffd84a' : (w && !w.wooden && w.rarity >= 1 ? RARITIES[w.rarity].color : '#ffffff');
     ctx.lineCap = 'round';
     for (let i = 0; i < 3; i++) {
       ctx.strokeStyle = col; ctx.globalAlpha = (A.fin ? 0.5 : 0.35) - i * 0.1;
@@ -959,6 +960,7 @@ function drawWorld() {
     addGlow(h.x, h.y, h.r * 1.2, '#5aff3a', 0.2 * a);
   }
   for (const t of world.telegraphs) drawTelegraph(t);
+  drawMovesGround();
   // Onda de Choque
   if (P.wave) {
     const k = P.wave.r / P.wave.max;
@@ -1432,6 +1434,7 @@ function draw() {
   drawPhase2Overlay();
   if (Game.critFlash > 0) { ctx.fillStyle = `rgba(255,236,190,${Game.critFlash * 1.6})`; ctx.fillRect(0, 0, W, H); }
   drawVignette();
+  drawSlowmo();
   if (Game.state !== 'title') drawHUD();
   const fa = fadeAlpha();
   if (fa > 0) { ctx.fillStyle = `rgba(4,3,8,${fa})`; ctx.fillRect(0, 0, W, H); }

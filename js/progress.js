@@ -455,8 +455,11 @@ function talentNode(id) {
   for (const b of TALENT_BRANCHES) { const i = b.nodes.findIndex(n => n.id === id); if (i >= 0) return { b, i, n: b.nodes[i] }; }
   return null;
 }
+// Pontos gastos num ramo (os talentos especiais exigem um mínimo)
+function branchPoints(b) { return b.nodes.reduce((a, n) => a + talentRank(n.id), 0); }
 function talentRequirementMet(id) {
-  const { b, i } = talentNode(id);
+  const { b, i, n } = talentNode(id);
+  if (n.need && branchPoints(b) < n.need) return false;
   return i === 0 || talentRank(b.nodes[i - 1].id) > 0;
 }
 function canRaiseTalent(id) {

@@ -315,9 +315,9 @@ function viewTalents() {
       ${b.nodes.map((n, i) => {
         const r = talentRank(n.id), req = talentRequirementMet(n.id);
         return `<div class="tnode ${!req ? 'locked' : canRaiseTalent(n.id) ? 'ready' : ''}">
-          <div><b>${n.name}</b> ${pips(r, n.max, b.color)}</div>
+          <div><b>${n.name}</b>${n.need ? ` <span class="gold" title="Talento especial">${ico('star')}</span>` : ''} ${pips(r, n.max, b.color)}</div>
           <div class="muted small">${n.desc(Math.max(1, r))}${r ? '' : ' (no rank 1)'}</div>
-          ${req ? '' : `<div class="muted small">${ico('lock')} Precisa de ${b.nodes[i - 1].name}</div>`}
+          ${req ? '' : `<div class="muted small">${ico('lock')} ${n.need && branchPoints(b) < n.need ? `Gaste ${n.need} pontos neste ramo (${branchPoints(b)}/${n.need})` : `Precisa de ${b.nodes[i - 1].name}`}</div>`}
           <button class="btn small-btn ${canRaiseTalent(n.id) ? 'learn' : ''}" data-action="raiseTalent" data-key="${n.id}" ${canRaiseTalent(n.id) ? '' : 'disabled'}>${r >= n.max ? 'Máximo' : '+1'}</button>
         </div>`;
       }).join('')}
@@ -442,7 +442,7 @@ function viewPause() {
   const controls = `<h3>Controles</h3>
     <div class="controls small">
       <div><b>WASD / setas</b> andar</div><div><b>Clique</b> atacar (3º golpe seguido é mais forte)</div>
-      <div><b>Espaço / Shift / botão direito</b> esquivar</div><div><b>1 2 3 4</b> habilidades (miram no mouse)</div>
+      <div><b>Espaço / Shift / botão direito</b> esquivar (na hora exata: câmera lenta e contra-ataque)</div><div><b>1 2 3 4</b> habilidades (miram no mouse)</div>
       <div><b>Q</b> poção · <b>E</b> falar</div><div><b>I</b> inventário · <b>C</b> atributos · <b>M</b> missões</div>
       <div><b>T</b> talentos · <b>K</b> conquistas · <b>B</b> bestiário</div><div><b>Esc / P</b> pausa · <b>N</b> som</div>
     </div>`;
@@ -766,6 +766,8 @@ function showTitle() {
   titleView = 'main'; titleDelete = 0;
   renderTitle();
   $('#title').classList.remove('hidden');
+  Snd.setBoss(false);
+  Snd.setZone('title');
 }
 function hideTitle() {
   document.body.classList.remove('on-title');

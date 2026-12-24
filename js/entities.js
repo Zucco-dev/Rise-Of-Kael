@@ -27,7 +27,8 @@ function recalcPlayer() {
 function allTargets() { return world.boss ? [...world.enemies, world.boss] : world.enemies; }
 
 function tryAttack(aimX, aimY) {
-  if (Game.state !== 'playing' || Game.panel || P.dodgeT > 0 || P.dashT > 0) return;
+  if (Game.state !== 'playing' || Game.panel || P.dashT > 0) return;
+  if (P.dodgeT > 0) { Game.attackBuffer = 0.25; Game.bufferAim = aimX !== undefined ? { x: aimX, y: aimY } : null; return; }   // sai logo depois da esquiva
   if (P.atkCd > 0) { Game.attackBuffer = 0.15; Game.bufferAim = aimX !== undefined ? { x: aimX, y: aimY } : null; return; }
   let ang;
   if (aimX !== undefined) {
@@ -37,6 +38,9 @@ function tryAttack(aimX, aimY) {
   // Combo: golpe 1, golpe 2, finalizador
   let step = P.comboT > 0 ? (P.comboStep + 1) % 3 : 0;
   if (P.cancelBonus > 0) { step = 2; P.cancelBonus = 0; }
+  // Contra-ataque depois de uma esquiva perfeita: finalizador crítico e mais forte
+  const counter = P.counterT > 0;
+  if (counter) { step = 2; P.counterT = 0; }
   const fin = step === 2;
   const wt = P.st.wt;
   const rangeMul = (1 + P.st.range / 100) * wt.range;
@@ -45,7 +49,7 @@ function tryAttack(aimX, aimY) {
     dur: (fin ? FINISHER.duration : ATK.duration) * Math.sqrt(wt.cd),
     range: ATK.range * rangeMul * (fin ? FINISHER.range : 1),
     arc: (fin ? FINISHER.arc : ATK.arc) * wt.arc,
-    mult: fin ? FINISHER.mult * (1 + P.st.finisher) : 1, kb: (fin ? FINISHER.kb : 1) * wt.kb, fin,
+    mult: (fin ? FINISHER.mult * (1 + P.st.finisher) : 1) * (counter ? PERFECT.mult : 1), kb: (fin ? FINISHER.kb : 1) * wt.kb, fin, counter,
   };
   P.tutAttacks++;
   P.atkAngle = ang;
@@ -55,12 +59,14 @@ function tryAttack(aimX, aimY) {
   P.combo = step % 2;
   P.hitSet = new Set();
   // Pequeno avanço no golpe
-  const lunge = fin ? 160 : 90;
+  const lunge = counter ? 420 : fin ? 160 : 90;
   P.kbx += Math.cos(ang) * lunge; P.kby += Math.sin(ang) * lunge;
   Snd.play(fin ? 'swingBig' : 'swing');
+  if (counter) { addText(P.x, P.y - 50, 'Contra-ataque!', '#8ad7ff', 20); Snd.play('counter'); }
+  if (fin) onFinisher(ang);
 }
 
-const BITE_AIS = new Set(['hop', 'tank', 'fly', 'phase', 'healer']);
+const BITE_AIS = new Set(['hop', 'tank', 'fly', 'phase', 'healer', 'guard']);
 function tryDodge() {
   if (Game.state !== 'playing' || Game.panel || P.dodgeCd > 0 || P.dashT > 0) return;
   let dx = 0, dy = 0;
@@ -78,6 +84,7 @@ function tryDodge() {
     addText(P.x, P.y - 40, 'Cancelou!', '#8ad7ff', 14);
     Snd.play('dodgeCancel');
   }
+  const perfect = P.invuln <= 0 && threatNear();   // olha antes de sair do lugar
   P.dodgeX = dx; P.dodgeY = dy;
   P.dodgeT = DODGE.duration;
   P.dodgeCd = P.st.dodgeCd;
@@ -85,6 +92,8 @@ function tryDodge() {
   Game.tutDodged = true;
   burst(P.x, P.y + 10, '#6a6a7a', 6, 90);
   Snd.play('dodge');
+  onDodge();
+  if (perfect) perfectDodge();
 }
 
 // ---------- Habilidades ----------
@@ -264,7 +273,9 @@ function updatePlayer(dt) {
       diff = Math.atan2(Math.sin(diff), Math.cos(diff));
       if (Math.abs(diff) <= P.atk.arc / 2 || d < P.r + e.r) {
         P.hitSet.add(e);
+        P.swing = P.atk.fin ? 'fin' : 'normal'; P.sureCrit = P.atk.counter;
         damageEnemy(e, P.atk.mult, P.atk.kb);
+        P.swing = null; P.sureCrit = false;
         if (P.atk.fin) shake(0.12, 6);
       }
     }
@@ -272,6 +283,7 @@ function updatePlayer(dt) {
 }
 
 function hurtPlayer(raw, src) {
+  if (P.dodgeT > 0 && P.invuln <= 0 && src && (src.biteHit > 0 || src.mode === 'dash' || src.mode === 'charge')) perfectDodge();
   if (P.invuln > 0 || P.dodgeT > 0 || P.dashT > 0 || Game.state !== 'playing') return;
   if (P.st.powers.has('egide') && Math.random() < 0.15) {
     P.invuln = 0.4;
@@ -300,7 +312,7 @@ function hurtPlayer(raw, src) {
   screenFlash('rgba(160,0,20,0.25)', 0.12);
   Game.hitStop = 0.05;
   Snd.play('hurt');
-  if (P.hp <= 0) die();
+  if (!onHurt() && P.hp <= 0) die();
 }
 
 function usePotion() {
@@ -332,6 +344,7 @@ function die() {
 function respawn() {
   P.hp = P.st.maxHp;
   P.invuln = 1;
+  P.slowmoT = 0; P.counterT = 0;
   P.furyT = 0; P.wave = null; P.dashT = 0; P.spinT = 0; P.spinAgain = 0; P.slowT = 0; P.buff = null;
   recalcPlayer();
   Game.state = 'playing';
@@ -437,7 +450,8 @@ function shoot(from, ang, speed, dmg, color, r = 6) {
 
 // Aplica dano a um inimigo (escudo, número na tela, fúria do chefe, morte)
 function dealDamage(e, dmg, crit, color) {
-  if (e.hp <= 0) return;
+  if (e.hp <= 0 || e.immuneT > 0) return;
+  e.sinceHit = 0;
   if (e.shield > 0) {
     const absorbed = Math.min(e.shield, dmg);
     e.shield -= absorbed; dmg -= absorbed;
@@ -469,7 +483,8 @@ function dealDamage(e, dmg, crit, color) {
 
 // Golpe do Kael (normal, finalizador ou habilidade)
 function damageEnemy(e, mult = 1, kbMult = 1) {
-  const crit = Math.random() * 100 < P.st.crit;
+  if (e.immuneT > 0 || guardBlocks(e)) return;
+  const crit = P.sureCrit || Math.random() * 100 < P.st.crit;
   if (P.st.execute && e.hp < e.maxHp * 0.3) mult *= 1 + P.st.execute;
   let dmg = Math.max(1, Math.round(P.st.dmg * rand(0.85, 1.15) * mult));
   if (crit) dmg = Math.round(dmg * 2);
@@ -539,6 +554,8 @@ const xpMult = () => 1 + P.st.xpBonus / 100;
 
 function killEnemy(e) {
   const D = e.D, m = (e.elite ? 3 : 1) * (e.reward || 1);
+  e.vis = 1; e.guardBroken = 0;
+  splitEnemy(e);
   world.corpses.push({ e, t: CORPSE_TIME, max: CORPSE_TIME, rot: (Math.random() < 0.5 ? -1 : 1) });
   deathBurst(e);
   burst(e.x, e.y, D.pal.body, 14, 220);
@@ -574,7 +591,7 @@ function killEnemy(e) {
     world.telegraphs.push({ kind: 'circle', x: e.x, y: e.y, r, t: 0.9, max: 0.9 });
     world.bombs.push({ x: e.x, y: e.y, r, t: 0.9, dmg: e.dmg * 1.3 });
   }
-  world.kills++;
+  if (!e.mini) world.kills++;
   if (!world.Z.endless) S.zoneKills[world.id] = world.kills;
   S.totalKills++;
   Snd.play('kill');
@@ -667,6 +684,7 @@ function updateEnemy(e, dt) {
   const aggro = d < 440 || e.hp < e.maxHp;
   let vx = 0, vy = 0;
   if (e.slowT > 0) e.slowT -= dt;
+  updateSpecial(e, dt, d, dx, dy);
 
   if (e.stunT > 0) {
     // Atordoado: não anda nem ataca
@@ -713,7 +731,11 @@ function updateEnemy(e, dt) {
         vx = nx * e.speed * f; vy = ny * e.speed * f;
         break;
       }
+      case 'stalk':
+        [vx, vy] = stalkAI(e, dt, d, nx, ny);
+        break;
       case 'tank':
+      case 'guard':
         vx = nx * e.speed; vy = ny * e.speed;
         break;
       case 'fly': {
@@ -864,7 +886,7 @@ function updateEnemy(e, dt) {
   }
 
   if (e.slowT > 0) { vx *= 0.5; vy *= 0.5; }
-  const kbRes = D.ai === 'tank' ? 0.35 : 1;
+  const kbRes = D.ai === 'tank' || D.ai === 'guard' ? 0.35 : 1;
   e.x += (vx + e.kbx * kbRes) * dt;
   e.y += (vy + e.kby * kbRes) * dt;
   const decay = Math.min(1, 9 * dt);
@@ -874,7 +896,7 @@ function updateEnemy(e, dt) {
 
   e.biteCd = (e.biteCd || 0) - dt;
   if (e.biteHit > 0) e.biteHit -= dt;
-  const touching = e.mode !== 'under' && e.mode !== 'emerge' && e.mode !== 'fadeout' && !(e.stunT > 0);
+  const touching = (D.ai !== 'stalk' || e.mode === 'dash') && e.mode !== 'under' && e.mode !== 'emerge' && e.mode !== 'fadeout' && !(e.stunT > 0);
   if (BITE_AIS.has(D.ai)) {
     // Mordedores só ferem no bote (depois do aviso)
     if (D.dmg > 0 && e.hp > 0 && touching && e.biteHit > 0 && d < e.r + P.r + 8) { hurtPlayer(e.dmg * 1.15, e); e.biteHit = 0; }
@@ -1031,6 +1053,7 @@ function updateProjectiles(dt) {
     const p = list[i];
     p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
     if (Math.hypot(P.x - p.x, P.y - p.y) < p.r + P.r - 3) {
+      if (P.dodgeT > 0 && P.invuln <= 0) perfectDodge();
       if (P.dodgeT > 0 || P.dashT > 0) continue;
       hurtPlayer(p.dmg, p);
       if (p.slow) { P.slowT = 1.6; addText(P.x, P.y - 50, 'Lento!', '#e8e8f0', 14); }
@@ -1087,10 +1110,10 @@ function deathBurst(e) {
       particles.push({ x: e.x + rand(-e.r, e.r) * 0.5, y: e.y - e.r * 0.6, vx: Math.cos(a) * v, vy: Math.sin(a) * v - speed * 0.6, life: rand(0.5, 0.9), max: 0.9, color, size: size * rand(0.7, 1.3), grav, glow });
     }
   };
-  if (look === 'slime' || look === 'mushroom') piece(e.D.pal.body, 18, 200, 5, 500);          // respingos
+  if (look === 'slime' || look === 'mushroom' || look === 'twin') piece(e.D.pal.body, 18, 200, 5, 500);          // respingos
   else if (look === 'skeleton' || look === 'mummy') piece('#d8d0c0', 14, 240, 4, 700);       // ossos e faixas
-  else if (look === 'golem' || look === 'knight') piece('#6a6478', 16, 220, 6, 800);           // pedras / pedaços de armadura
-  else if (look === 'ghost' || look === 'cultist') piece(e.D.pal.eye, 20, 120, 4, -120, true); // alma subindo
+  else if (look === 'golem' || look === 'knight' || look === 'sentinel') piece('#6a6478', 16, 220, 6, 800);           // pedras / pedaços de armadura
+  else if (look === 'ghost' || look === 'cultist' || look === 'stalker') piece(e.D.pal.eye, 20, 120, 4, -120, true); // alma subindo
   else piece(e.D.pal.dark || '#3a1a1a', 10, 180, 4, 600);
 }
 function vibrate(ms) {

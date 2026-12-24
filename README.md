@@ -8,10 +8,10 @@ RPG de ação com visão de cima, feito em JavaScript puro e canvas, sem nenhuma
 
 - **5 zonas:** Floresta Maldita, Caverna Sombria, Deserto das Cinzas e Castelo Sombrio, cada uma com seu chefe. Depois de zerar, vem o **Abismo Infinito**, com andares sem fim, e o **Modo Pesadelo**.
 - **Chefes com duas fases:** na metade da vida, o chefe chama reforços e o cenário reage (pedras caindo, tempestade de cinzas...).
-- **Combate:** combo de 3 golpes, esquiva que cancela o golpe e inimigos que avisam antes de atacar. Também há críticos, elites com modificadores e o Gnomo Ladrão.
+- **Combate:** combo de 3 golpes, esquiva que cancela o golpe, esquiva perfeita (câmera lenta e contra-ataque) e inimigos que avisam antes de atacar. Também há críticos, elites com modificadores e o Gnomo Ladrão.
 - **Itens:** quatro raridades (comum, raro, épico, lendário), afixos, poderes lendários e encaixes de gemas. A aparência do Kael muda conforme a armadura.
 - **Ferreiro Brom:** desmonta itens em minério, reforja afixos, encaixa gemas e funde 3 itens num de raridade maior.
-- **Habilidades e talentos:** aprendidos com Fragmentos de Técnica e pontos de talento.
+- **Habilidades e talentos:** aprendidos com Fragmentos de Técnica e pontos de talento. Cada ramo termina em talentos especiais que mudam o jeito de jogar.
 - **Missões:** as principais, mais missões extras por zona (relíquias, caçada a um inimigo com nome, escolta, defesa de santuário), desafios diários e semanais e conquistas.
 - **Exploração:**
   - um marco feito à mão por zona (lago, ponte sobre o abismo, oásis, sala do trono);
@@ -67,8 +67,8 @@ Também funciona no **GitHub Pages**: em *Settings → Pages*, escolha a branch 
 
 O jogo guarda os arquivos no aparelho para funcionar offline. Para os jogadores receberem a versão nova:
 
-1. Em `sw.js`, aumente o número do cache (`kael-v8` → `kael-v9`).
-2. Em `index.html`, aumente o `?v=` dos arquivos (`?v=15` → `?v=16`).
+1. Em `sw.js`, aumente o número do cache (`kael-v10` → `kael-v11`).
+2. Em `index.html`, aumente o `?v=` dos arquivos (`?v=17` → `?v=18`).
 3. Se criar um arquivo novo em `js/`, coloque-o também na lista `FILES` do `sw.js`.
 
 Ao mudar o formato do save, aumente `SAVE_VERSION` em `js/config.js` e trate a conversão em `migrateSave` (`js/progress.js`), para ninguém perder o progresso.
@@ -96,6 +96,7 @@ js/
   smith.js        ferreiro Brom
   quests.js       missões extras, desafios, 2ª fase dos chefes, moradores
   atmos.js        dia e noite, clima, névoa do mapa, baús secretos, bestiário
+  moves.js        esquiva perfeita, talentos especiais e inimigos com truques
   titlescene.js   cenário da tela inicial
   ui.js           janelas (inventário, loja, talentos...) e tela inicial
   input.js        teclado, mouse, toque e joystick
