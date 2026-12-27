@@ -48,12 +48,15 @@ function renderPanel() {
   const el = $('#panel');
   const views = { inventory: viewInventory, stats: viewStats, quests: viewQuests, shop: viewShop, pause: viewPause,
     talents: viewTalents, achievements: viewAchievements, story: viewStory, chest: viewChest, smith: viewSmith,
-    bestiary: viewBestiary, challenges: viewChallenges };
+    bestiary: viewBestiary, challenges: viewChallenges, map: viewMap, fire: viewFire,
+    bed: viewBed, homeChest: viewHomeChest, home: viewHome };
   const scroll = el.scrollTop;
   el.classList.toggle('story-panel', Game.panel === 'story');
   el.classList.toggle('chest-panel', Game.panel === 'chest');
+  el.classList.toggle('map-panel', Game.panel === 'map');
   el.innerHTML = (Game.panel === 'story' || Game.panel === 'chest' ? '' : `<button class="close" data-action="close">${ico('close')}</button>`) + views[Game.panel]();
   el.scrollTop = scroll;
+  if (Game.panel === 'map') { world.mapOpen = false; drawBigMap(); }
 }
 
 // ---------- Componentes ----------
@@ -104,14 +107,14 @@ function socketsHTML(it) {
 // ---------- Tooltip (passar o mouse nos itens) ----------
 const canHover = matchMedia('(hover: hover)').matches;
 function findItemById(id) {
-  return S.inventory.find(i => i.id === id) || S.stash.find(i => i.id === id) || Object.values(S.equip).find(i => i && i.id === id);
+  return S.inventory.find(i => i.id === id) || S.stash.find(i => i.id === id) || S.house.chest.find(i => i.id === id) || Object.values(S.equip).find(i => i && i.id === id);
 }
 function hideTooltip() { $('#tooltip').classList.add('hidden'); }
 document.addEventListener('mouseover', e => {
   if (!canHover) return;
-  const slot = e.target.closest('[data-item],[data-stash]');
+  const slot = e.target.closest('[data-item],[data-stash],[data-hometake],[data-homeput]');
   if (!slot) { hideTooltip(); return; }
-  const it = findItemById(+(slot.dataset.item || slot.dataset.stash));
+  const it = findItemById(+(slot.dataset.item || slot.dataset.stash || slot.dataset.hometake || slot.dataset.homeput));
   if (!it) return;
   const tip = $('#tooltip');
   tip.innerHTML = itemInfoHTML(it) + (S.inventory.includes(it) ? compareHTML(it) : '') + `<div class="muted small">Vende por ${itemSellValue(it)} moedas</div>`;
@@ -443,7 +446,7 @@ function viewPause() {
     <div class="controls small">
       <div><b>WASD / setas</b> andar</div><div><b>Clique</b> atacar (3º golpe seguido é mais forte)</div>
       <div><b>Espaço / Shift / botão direito</b> esquivar (na hora exata: câmera lenta e contra-ataque)</div><div><b>1 2 3 4</b> habilidades (miram no mouse)</div>
-      <div><b>Q</b> poção · <b>E</b> falar</div><div><b>I</b> inventário · <b>C</b> atributos · <b>M</b> missões</div>
+      <div><b>Q</b> poção · <b>E</b> falar, usar e descansar</div><div><b>I</b> inventário · <b>C</b> atributos · <b>J</b> missões · <b>M</b> mapa</div>
       <div><b>T</b> talentos · <b>K</b> conquistas · <b>B</b> bestiário</div><div><b>Esc / P</b> pausa · <b>N</b> som</div>
     </div>`;
   if (onTitle) return `<h2>${ico('music')} Opções</h2>
@@ -468,6 +471,7 @@ function viewPause() {
       <button class="btn" data-panel="talents">${ico('rune')} Talentos (T)</button>
       <button class="btn" data-panel="achievements">${ico('trophy')} Conquistas (K)</button>
       <button class="btn" data-action="replayIntro">${ico('book')} Ver a história de novo</button>
+      <button class="btn" data-panel="map">${ico('map')} Mapa (M)</button>
       <button class="btn" data-panel="bestiary">${ico('skull')} Bestiário (B)</button>
     </div>
     ${controls}
@@ -493,6 +497,11 @@ document.addEventListener('click', e => {
   const id = +t.dataset.id;
   switch (t.dataset.action) {
     case 'toTitle': backToTitle(); return;
+    case 'fireRest': fireRest(); return;
+    case 'fireGo': fireGo(t.dataset.fire); return;
+    case 'sleepDay': sleep(0.8); return;
+    case 'sleepNight': sleep(0.36); return;
+    case 'homeUp': buyHomeUp(t.dataset.key); return;
     case 'smithTab': case 'salvage': case 'salvageCommons': case 'reforge': case 'socket': case 'gem': case 'ungem': case 'fuse':
       smithAction(t.dataset.action, t); return;
     case 'close': closePanel(); return;
@@ -637,7 +646,7 @@ function updateQuestTracker() {
   if (key === questKey) return;
   questKey = key;
   el.classList.toggle('hidden', !qs.length);
-  el.innerHTML = `<div class="qt-head">${ico('quill')} Missões <span class="qt-more">${small ? 'tocar para abrir' : 'abrir · M'}</span></div>` +
+  el.innerHTML = `<div class="qt-head">${ico('quill')} Missões <span class="qt-more">${small ? 'tocar para abrir' : 'abrir · J'}</span></div>` +
     qs.map(q => {
       const prog = Math.min(S.quests[q.id] || 0, q.count);
       return `<div class="qt-row"><div class="qt-text"><span>${q.text}</span><span class="qt-n">${prog}/${q.count}</span></div>

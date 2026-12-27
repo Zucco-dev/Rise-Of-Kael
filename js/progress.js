@@ -46,6 +46,15 @@ function newSave() {
     secrets: {},          // baús secretos já abertos (por zona)
     relics: {},           // relíquias achadas
     rescued: {},          // moradores resgatados (escolta)
+    fires: {},            // fogueiras acesas
+    lastFire: null,       // última fogueira usada { zone, id }: onde o Kael acorda
+    places: {},           // lugares descobertos e baús abertos nas zonas abertas
+    map: {},              // névoa já revelada, por zona
+    lairs: {},            // quando o chefe volta ao covil (em playTime)
+    seeds: 0,             // Sementes de Vida (+15 de vida cada)
+    clockShift: 0,        // ajuste do relógio ao dormir
+    restedUntil: 0,       // bônus de Descansado (em playTime)
+    house: { ups: {}, chest: [], garden: 0 },   // casa do Kael
   };
 }
 
@@ -57,6 +66,7 @@ function migrateSave(data) {
   const from = data.version || 2;
   const s = Object.assign(newSave(), data);
   s.settings = Object.assign(newSave().settings, data.settings || {});
+  s.house = Object.assign(newSave().house, data.house || {});
   s.equip = Object.assign({ arma: startingWeapon(), armadura: null, anel: null }, data.equip || {});
   if (from < 3) {
     // v3: itens ganharam afixos e travas; baú do Otto; abates por zona
@@ -199,12 +209,12 @@ function calcStats() {
   const spdRaw = S.agi * 1.5 + (r ? r.spd + rb : 0);
   const atkRaw = S.agi * 2;
   const furyRank = skillRank('furia');
-  let dmgMult = (1 + T('lamina') * 0.06 + gm.rubi * 0.04) * wt.dmg * (fury ? 1.5 : 1) * (buff === 'forca' ? 1.4 : 1);
+  let dmgMult = (1 + T('lamina') * 0.06 + gm.rubi * 0.04) * wt.dmg * (homeHas('treino') ? 1.03 : 1) * (fury ? 1.5 : 1) * (buff === 'forca' ? 1.4 : 1);
   let spdMult = (fury && furyRank >= 3 ? 1.25 : 1) * (buff === 'vento' ? 1.3 : 1);
   let cdMult = wt.cd / (fury ? 1.4 : 1) / (buff === 'vento' ? 1.3 : 1);
   return {
     dmg: Math.round((10 + S.str * 2 + (w ? w.dmg + weaponUpgradeBonus(w) : 0)) * dmgMult),
-    maxHp: Math.round((100 + S.vit * 12 + (a ? a.hp + ab.hp : 0)) * (1 + T('pele') * 0.08 + gm.safira * 0.05)),
+    maxHp: Math.round((100 + S.vit * 12 + (a ? a.hp + ab.hp : 0)) * (1 + T('pele') * 0.08 + gm.safira * 0.05) * (isRested() && homeHas('lareira') ? 1.08 : 1)) + (S.seeds || 0) * 15,
     def: a ? a.def + ab.def : 0,
     dmgTaken: (1 - T('couraca') * 0.05) * (buff === 'protecao' ? 0.6 : 1),
     crit: Math.min(critCap, critRaw), critRaw, critCap,
@@ -216,7 +226,7 @@ function calcStats() {
     execute: T('execucao') * 0.15,
     finisher: T('final') * 0.2,
     powers: equippedPowers(),
-    lifesteal: af.roubo + gm.esmeralda, range: af.alcance, gold: af.ouro + T('ganancia') * 10 + gm.topazio * 8, thorns: af.espinhos, xpBonus: af.sabedoria + T('ganancia') * 10, regen: af.regen,
+    lifesteal: af.roubo + gm.esmeralda, range: af.alcance, gold: af.ouro + T('ganancia') * 10 + gm.topazio * 8 + (homeHas('salao') ? 5 : 0), thorns: af.espinhos, xpBonus: af.sabedoria + T('ganancia') * 10 + (homeHas('salao') ? 5 : 0) + (isRested() ? 10 : 0), regen: af.regen,
   };
 }
 
@@ -529,7 +539,7 @@ function completeQuest(q) {
 // ---------- Liberar a próxima área ----------
 function zoneQuests(zone) { return QUESTS.filter(q => q.zone === zone); }
 function zoneQuestsLeft(zone) { return zoneQuests(zone).filter(q => !S.questsDone[q.id]).length; }
-function zoneUnlocked(id) { return id === 0 || (ZONES[id].endless ? S.finished : id <= S.unlocked); }
+function zoneUnlocked(id) { return id === 0 || typeof id === 'string' || (ZONES[id].endless ? S.finished : id <= S.unlocked); }
 
 // A próxima área só abre com o chefe derrotado E todas as missões da zona feitas
 function checkUnlock(zone) {

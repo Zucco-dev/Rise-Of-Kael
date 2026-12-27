@@ -4,15 +4,18 @@
    baús secretos e bestiário
    ========================================================= */
 
-// ---------- Dia e noite (só a vila tem ciclo; um dia dura 6 minutos) ----------
+// ---------- Dia e noite (na vila e nas zonas abertas; um dia dura 6 minutos) ----------
 const DAY_LENGTH = 360;
+function dayClock() { return (((S.playTime || 0) + (S.clockShift || 0)) % DAY_LENGTH) / DAY_LENGTH; }   // 0 = meio-dia
 function nightAmount() {
-  const t = ((S.playTime || 0) % DAY_LENGTH) / DAY_LENGTH;      // 0 = meio-dia
+  const t = dayClock();
   return (1 - Math.cos(t * TAU)) / 2;                            // 0 dia ... 1 meia-noite
 }
 function isNight() { return world && world.Z.safe && nightAmount() > 0.6; }
 function worldDark() {
   let d = world.Z.dark;
+  if (world.Z.fixedDark) return world.Z.fixedDark;
+  if (world.Z.open) d = d - 0.38 + 0.47 * nightAmount();
   if (world.Z.safe) d = 0.12 + (d - 0.12 + 0.1) * nightAmount();
   const wt = world.weather;
   if (wt && (wt.type === 'chuva' || wt.type === 'neblina')) d = Math.min(0.92, d + 0.06);
@@ -86,15 +89,15 @@ function drawWeatherOverlay() {
       ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
     }
   }
-  // Céu da vila: dourado ao entardecer
-  if (world.Z.safe) {
+  // Céu dourado ao entardecer
+  if ((world.Z.safe && !world.Z.fixedDark) || world.Z.open) {
     const n = nightAmount();
     const dusk = Math.max(0, 1 - Math.abs(n - 0.45) * 4);
     if (dusk > 0) { ctx.fillStyle = `rgba(255,140,60,${dusk * 0.1})`; ctx.fillRect(0, 0, W, H); }
   }
 }
 function timeOfDayLabel() {
-  const n = nightAmount(), rising = ((S.playTime || 0) % DAY_LENGTH) / DAY_LENGTH > 0.5;
+  const n = nightAmount(), rising = dayClock() > 0.5;
   if (n < 0.3) return 'Dia';
   if (n > 0.7) return 'Noite';
   return rising ? 'Amanhecer' : 'Entardecer';
@@ -106,13 +109,27 @@ function setupFog() {
   world.fogW = Math.ceil(world.w / FOG_CELL); world.fogH = Math.ceil(world.h / FOG_CELL);
   world.fog = new Uint8Array(world.fogW * world.fogH);
   if (world.Z.safe) world.fog.fill(1);
+  world.fogCv = document.createElement('canvas');
+  world.fogCv.width = world.fogW; world.fogCv.height = world.fogH;
+  paintFog();
+}
+// A névoa vira uma imagem pequena (1 ponto por quadradinho), esticada na hora de desenhar
+function paintFog() {
+  const g = world.fogCv.getContext('2d');
+  g.clearRect(0, 0, world.fogW, world.fogH);
+  g.fillStyle = 'rgba(6,5,10,0.95)';
+  world.fogN = 0;
+  for (let i = 0; i < world.fog.length; i++) if (world.fog[i]) world.fogN++; else g.fillRect(i % world.fogW, i / world.fogW | 0, 1, 1);
 }
 function revealFog() {
   if (!world.fog) return;
   const R = 340, cx = P.x / FOG_CELL | 0, cy = P.y / FOG_CELL | 0, cr = Math.ceil(R / FOG_CELL);
   for (let y = Math.max(0, cy - cr); y <= Math.min(world.fogH - 1, cy + cr); y++) {
     for (let x = Math.max(0, cx - cr); x <= Math.min(world.fogW - 1, cx + cr); x++) {
-      if (Math.hypot((x + 0.5) * FOG_CELL - P.x, (y + 0.5) * FOG_CELL - P.y) < R) world.fog[y * world.fogW + x] = 1;
+      if (Math.hypot((x + 0.5) * FOG_CELL - P.x, (y + 0.5) * FOG_CELL - P.y) < R && !world.fog[y * world.fogW + x]) {
+        world.fog[y * world.fogW + x] = 1; world.fogN++;
+        world.fogCv.getContext('2d').clearRect(x, y, 1, 1);
+      }
     }
   }
 }
@@ -123,16 +140,11 @@ function fogSeen(x, y) {
 }
 function drawFogMinimap(x, y, sc) {
   if (!world.fog || world.Z.safe) return;
-  ctx.fillStyle = 'rgba(6,5,10,0.92)';
-  const cs = FOG_CELL * sc;
-  for (let fy = 0; fy < world.fogH; fy++) for (let fx = 0; fx < world.fogW; fx++) {
-    if (!world.fog[fy * world.fogW + fx]) ctx.fillRect(x + fx * cs - 0.3, y + fy * cs - 0.3, cs + 0.6, cs + 0.6);
-  }
+  ctx.drawImage(world.fogCv, 0, 0, world.w / FOG_CELL, world.h / FOG_CELL, x, y, world.w * sc, world.h * sc);
 }
 function fogExplored() {
   if (!world.fog) return 1;
-  let n = 0; for (const v of world.fog) n += v;
-  return n / world.fog.length;
+  return world.fogN / world.fog.length;
 }
 
 // ---------- Baú secreto (um por zona, perto do marco) ----------
@@ -215,13 +227,13 @@ function viewBestiary() {
     <p class="muted small">Derrote um inimigo para registrá-lo. Os números mostram quantos você já derrotou.</p>
     <div class="bestiary">${entries.map(x => {
       const n = (S.bestiary[x.id] || 0) || (x.boss && S.bosses[x.id] ? 1 : 0);
-      if (!n) return `<div class="beast unknown"><div style="height:72px;display:flex;align-items:center;justify-content:center;font-size:40px;color:#4a4038">?</div><b>???</b><span class="muted small">${x.zone > 0 ? ZONES[x.zone].name : 'lugar desconhecido'}</span></div>`;
+      if (!n) return `<div class="beast unknown"><div style="height:72px;display:flex;align-items:center;justify-content:center;font-size:40px;color:#4a4038">?</div><b>???</b><span class="muted small">${x.zone > 0 ? ZONES[x.zone].name : x.D.place || 'lugar desconhecido'}</span></div>`;
       const key = x.id;
       if (!portraitCache[key]) portraitCache[key] = portraitURL(x.D, x.boss);
       const D = x.D;
       return `<div class="beast"><img src="${portraitCache[key]}" width="72" height="72" alt="">
         <b>${D.name}${x.boss ? ` ${ico('crown')}` : ''}</b>
-        <span class="muted small">${x.zone > 0 ? ZONES[x.zone].name : 'aparece em qualquer zona'}</span>
+        <span class="muted small">${x.zone > 0 ? ZONES[x.zone].name : x.D.place || 'aparece em qualquer zona'}</span>
         <div class="small">Vida ${Math.round(D.hp)} · Dano ${Math.round(D.dmg)}</div>
         ${D.tip ? `<div class="muted small">${D.tip}</div>` : ''}
         <div class="small" style="color:var(--gold)">${n} derrotado${n > 1 ? 's' : ''}</div></div>`;

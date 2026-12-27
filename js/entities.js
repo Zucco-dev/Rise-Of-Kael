@@ -348,7 +348,8 @@ function respawn() {
   P.furyT = 0; P.wave = null; P.dashT = 0; P.spinT = 0; P.spinAgain = 0; P.slowT = 0; P.buff = null;
   recalcPlayer();
   Game.state = 'playing';
-  goToZone(0);
+  const f = respawnPoint();
+  if (f) goToZone(f.zone, null, fireArrive(f)); else goToZone(0);
 }
 
 // ---------- Inimigos ----------
@@ -383,7 +384,7 @@ function findSpawnPoint(anywhere) {
       x = P.x + Math.cos(a) * d; y = P.y + Math.sin(a) * d;
     }
     if (x > 40 && y > 40 && x < world.w - 40 && y < world.h - 40 &&
-        Math.hypot(x - P.x, y - P.y) > 440 && Math.hypot(x - 90, y - world.h / 2) > 280 && !blockedAt(x, y, 20)) return { x, y };
+        Math.hypot(x - P.x, y - P.y) > 440 && Math.hypot(x - 90, y - world.h / 2) > 280 && !blockedAt(x, y, 20) && !openBlocked(x, y)) return { x, y };
   }
   return null;
 }
@@ -396,21 +397,21 @@ function spawnEnemy(anywhere = false) {
   const { x, y } = pt;
   // De vez em quando aparece um Gnomo Ladrão
   if (!anywhere && Math.random() < THIEF_CHANCE && !world.enemies.some(e => e.D.ai === 'thief')) {
-    const t = Z.tier, m = world.mult;
+    const t = Z.tier, m = Z.open ? openMult(x) : world.mult;
     world.enemies.push(makeEnemy('ladrao', x, y, false, { hp: THIEF_HP[t] * m.hp, dmg: 0, reward: t * m.reward }));
     toast(`${ico('coin')} Um <b>Gnomo Ladrão</b> apareceu! Pegue-o antes que fuja.`, '#ffd84a');
     Snd.play('thief');
     return;
   }
   const type = pick(Z.enemies);
-  const elite = Math.random() < ELITE_CHANCE;
+  const elite = Math.random() < eliteChance();
   const pack = !elite && ENEMIES[type].ai === 'dash' && Math.random() < 0.4 ? randi(2, 3) : 1;
   for (let i = 0; i < pack; i++) {
-    world.enemies.push(makeEnemy(type, clamp(x + rand(-40, 40), 40, world.w - 40), clamp(y + rand(-40, 40), 40, world.h - 40), elite));
+    world.enemies.push(makeEnemy(type, clamp(x + rand(-40, 40), 40, world.w - 40), clamp(y + rand(-40, 40), 40, world.h - 40), elite, Z.open ? openMult(x) : world.mult));
   }
 }
 
-function spawnBoss() {
+function spawnBoss(at) {
   const Z = world.Z, m = world.mult;
   const type = Z.endless ? pick(Object.keys(BOSSES)) : Z.boss;
   const D = BOSSES[type];
@@ -421,8 +422,8 @@ function spawnBoss() {
     hp = L.hp * 0.55 * m.hp; dmg = L.dmg * 0.85 * m.dmg; reward = (L.xp / D.xp) * 0.3 * m.reward;
   }
   const a = rand(0, TAU);
-  const x = clamp(P.x + Math.cos(a) * 380, 120, world.w - 120);
-  const y = clamp(P.y + Math.sin(a) * 380, 120, world.h - 120);
+  const x = at ? at.x : clamp(P.x + Math.cos(a) * 380, 120, world.w - 120);
+  const y = at ? at.y : clamp(P.y + Math.sin(a) * 380, 120, world.h - 120);
   world.boss = {
     isBoss: true, type, D, x, y, r: D.r, hp, maxHp: hp, dmg, speed: D.speed, reward,
     hitFlash: 0, t: 0, z: 0, mode: 'recover', modeT: 1.4, cd: 2, dx: 0, dy: 0, kbx: 0, kby: 0, enraged: false, spawnT: 1,
@@ -592,12 +593,12 @@ function killEnemy(e) {
     world.bombs.push({ x: e.x, y: e.y, r, t: 0.9, dmg: e.dmg * 1.3 });
   }
   if (!e.mini) world.kills++;
-  if (!world.Z.endless) S.zoneKills[world.id] = world.kills;
+  if (!world.Z.endless && !world.Z.open && !world.Z.dungeon) S.zoneKills[world.id] = world.kills;
   S.totalKills++;
   Snd.play('kill');
   questEvent('kill', e.type);
   if (e.elite) {
-    questEvent('elite', world.id);
+    questEvent('elite', world.Z.parent || world.id);
     shake(0.2, 6);
   }
 }
@@ -658,6 +659,7 @@ function killBoss(b) {
 
   S.zoneKills[world.id] = 0;
   S.bosses[b.type] = true;
+  lairBossKilled();
   questEvent('boss', b.type);
   checkUnlock(world.id);
 
@@ -685,6 +687,7 @@ function updateEnemy(e, dt) {
   let vx = 0, vy = 0;
   if (e.slowT > 0) e.slowT -= dt;
   updateSpecial(e, dt, d, dx, dy);
+  if (D.roots && !(e.stunT > 0)) updateRoots(e, dt, d);
 
   if (e.stunT > 0) {
     // Atordoado: não anda nem ataca

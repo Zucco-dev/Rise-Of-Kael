@@ -13,12 +13,15 @@ RPG de ação com visão de cima, feito em JavaScript puro e canvas, sem nenhuma
 - **Ferreiro Brom:** desmonta itens em minério, reforja afixos, encaixa gemas e funde 3 itens num de raridade maior.
 - **Habilidades e talentos:** aprendidos com Fragmentos de Técnica e pontos de talento. Cada ramo termina em talentos especiais que mudam o jeito de jogar.
 - **Missões:** as principais, mais missões extras por zona (relíquias, caçada a um inimigo com nome, escolta, defesa de santuário), desafios diários e semanais e conquistas.
+- **Floresta aberta:** um mapa grande e fixo com nove lugares para descobrir (toca de lobos, cemitério, cabana, torre...), a masmorra Cripta das Raízes e o covil do Rei Slime. Você escolhe quando enfrentar o chefe.
+- **Fogueiras:** curam, servem para viajar e são onde o Kael acorda se cair. Em troca, os inimigos comuns da região voltam.
+- **Casa do Kael:** baú próprio, cama (escolha sair de dia ou de noite), parede com os chefes vencidos e seis melhorias.
 - **Exploração:**
   - um marco feito à mão por zona (lago, ponte sobre o abismo, oásis, sala do trono);
   - um baú secreto escondido em cada zona;
-  - minimapa com névoa.
+  - mapa grande que se revela conforme você anda e fica guardado no save (na Floresta).
 - **Mundo vivo:**
-  - dia e noite na vila e clima nas zonas;
+  - dia e noite na vila e na Floresta (de noite: mais perigo e mais recompensa) e clima nas zonas;
   - moradores que aparecem conforme você progride;
   - a vila muda a cada chefe vencido.
 - **Extras:** bestiário, 3 espaços de save, música própria para cada zona e cada chefe (gerada na hora, sem arquivos de áudio), e opções de acessibilidade (tremor de tela, flashes, vibração).
@@ -32,8 +35,9 @@ RPG de ação com visão de cima, feito em JavaScript puro e canvas, sem nenhuma
 | Esquivar | Espaço, Shift ou botão direito | Botão de esquiva |
 | Habilidades | 1, 2, 3, 4 | Botões de habilidade |
 | Poção | Q | Botão de poção |
-| Falar | E | Tocar no personagem |
-| Inventário, atributos, missões | I, C, M | Botões no topo |
+| Falar, usar, descansar | E | Tocar no personagem ou no aviso |
+| Mapa grande | M | Tocar no minimapa |
+| Inventário, atributos, missões | I, C, J | Botões no topo |
 | Talentos, conquistas, bestiário | T, K, B | Menu de pausa |
 | Pausa e som | Esc ou P, N | Botão de pausa |
 
@@ -59,7 +63,7 @@ Ou use a extensão **Live Server** do VS Code.
 1. Suba esta pasta para um repositório no GitHub.
 2. No Netlify, escolha **Add new site → Import an existing project** e selecione o repositório.
 3. Deixe **Build command** vazio e **Publish directory** como `.` (a raiz).
-4. Pronto. O arquivo `netlify.toml` já configura o cache do jogo.
+4. Pronto. Não precisa de nenhum arquivo de configuração.
 
 Também funciona no **GitHub Pages**: em *Settings → Pages*, escolha a branch `main` e a pasta `/ (root)`.
 
@@ -67,8 +71,8 @@ Também funciona no **GitHub Pages**: em *Settings → Pages*, escolha a branch 
 
 O jogo guarda os arquivos no aparelho para funcionar offline. Para os jogadores receberem a versão nova:
 
-1. Em `sw.js`, aumente o número do cache (`kael-v10` → `kael-v11`).
-2. Em `index.html`, aumente o `?v=` dos arquivos (`?v=17` → `?v=18`).
+1. Em `sw.js`, aumente o número do cache (`kael-v11` → `kael-v12`).
+2. Em `index.html`, aumente o `?v=` dos arquivos (`?v=18` → `?v=19`).
 3. Se criar um arquivo novo em `js/`, coloque-o também na lista `FILES` do `sw.js`.
 
 Ao mudar o formato do save, aumente `SAVE_VERSION` em `js/config.js` e trate a conversão em `migrateSave` (`js/progress.js`), para ninguém perder o progresso.
@@ -97,6 +101,8 @@ js/
   quests.js       missões extras, desafios, 2ª fase dos chefes, moradores
   atmos.js        dia e noite, clima, névoa do mapa, baús secretos, bestiário
   moves.js        esquiva perfeita, talentos especiais e inimigos com truques
+  open.js         zonas abertas: lugares, fogueiras, covil, mapa grande e masmorra
+  home.js         casa do Kael e suas melhorias
   titlescene.js   cenário da tela inicial
   ui.js           janelas (inventário, loja, talentos...) e tela inicial
   input.js        teclado, mouse, toque e joystick

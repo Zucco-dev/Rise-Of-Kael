@@ -41,7 +41,7 @@ function update(dt) {
     // Spawn rápido: quanto menos inimigos na tela, mais rápido nascem
     world.spawnTimer -= dt;
     const max = world.boss ? Math.floor(world.Z.maxEnemies * 0.6) : world.Z.maxEnemies;
-    if (world.enemies.length < max && world.spawnTimer <= 0) {
+    if (!world.Z.open && world.enemies.length < max && world.spawnTimer <= 0) {
       spawnEnemy();
       world.spawnTimer = world.enemies.length < max / 2 ? 0.35 : 0.8;
     }
@@ -49,6 +49,7 @@ function update(dt) {
     updateZoneEvent(wdt);
     updatePhase2(wdt);
   }
+  updateOpen(dt, wdt);
   updateSide(dt);
   revealFog();
   updateSecret(dt);
@@ -104,6 +105,7 @@ function startGame(slot) {
   recalcPlayer();
   P.hp = P.st.maxHp;
   P.skillCd = {};
+  world = null;   // o mundo do menu (ou do outro save) não passa nada para este
   changeZone(0);
   showBanner('Rise of Kael', S.totalKills ? `Bem-vindo de volta, Kael · Nível ${S.level}` : 'A escuridão tomou Aurin. Todo herói começa fraco...');
   Snd.setZone && Snd.setZone(0);
@@ -111,6 +113,8 @@ function startGame(slot) {
   saveGame();
 }
 function backToTitle() {
+  rescueLeftovers();
+  storeFog();
   saveGame();
   closePanel();
   Game.state = 'title';

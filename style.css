@@ -253,6 +253,11 @@ canvas { display: block; width: 100%; height: 100%; outline: none; cursor: cross
 #quest-tracker .qbar { margin: 3px 0 0; height: 6px; }
 
 /* ---------- Abertura do baú ---------- */
+#panel.map-panel { max-width: min(1000px, 96vw); }
+#bigmap { display: block; width: auto; height: auto; max-width: 100%; max-height: 62vh; margin: 10px auto; border: 2px solid var(--line); cursor: crosshair; }
+.map-scroll { overflow-x: auto; }
+@media (max-width: 699px) { #bigmap { max-width: none; max-height: none; width: 760px; } }
+.fire-list { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 #panel.chest-panel { max-width: 460px; text-align: center; overflow-x: hidden; }
 .chest-stage { position: relative; height: 230px; display: flex; align-items: flex-end; justify-content: center; }
 .chest-svg { width: 190px; height: 160px; position: relative; z-index: 2; overflow: visible; }

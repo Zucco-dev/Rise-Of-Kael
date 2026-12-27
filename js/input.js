@@ -36,12 +36,14 @@ function talkTo(n) { Snd.play('ui'); Game.talkLine = npcLine(n.id); markTalked(n
 function handleTap(sx, sy) {
   if (Game.state === 'title') return;
   if (Game.state === 'dead') { respawn(); return; }
-  if (Game.panel) return;
+  if (Game.panel || hudTap(sx, sy)) return;
   const w = screenToWorld(sx, sy);
   const n = npcAt(w.x, w.y);
   if (n && Math.hypot(P.x - n.x, P.y - n.y) < 160) { talkTo(n); return; }
   const v = world.side && (world.side.villagers || []).find(v => Math.hypot(w.x - v.x, w.y - (v.y - 8)) < 26 && Math.hypot(P.x - v.x, P.y - v.y) < 160);
   if (v) { talkVillager(v); return; }
+  const sp = nearSpot();
+  if (sp && Math.hypot(w.x - sp.x, w.y - sp.y) < 40 && !enemiesClose()) { useSpot(sp); return; }
   // Toque: mira automática no inimigo mais próximo ao alcance
   const t = Input.isTouch ? autoAimTarget() : null;
   if (t) tryAttack(t.x, t.y); else tryAttack(w.x, w.y);
@@ -69,7 +71,8 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyP') { togglePanel('pause'); return; }
   if (e.code === 'KeyI') { togglePanel('inventory'); return; }
   if (e.code === 'KeyC') { togglePanel('stats'); return; }
-  if (e.code === 'KeyM') { togglePanel('quests'); return; }
+  if (e.code === 'KeyM') { togglePanel('map'); return; }
+  if (e.code === 'KeyJ') { togglePanel('quests'); return; }
   if (e.code === 'KeyT') { togglePanel('talents'); return; }
   if (e.code === 'KeyK') { togglePanel('achievements'); return; }
   if (e.code === 'KeyN') { toast(Snd.toggleMute() ? ico('volume') + ' Som desligado (N)' : ico('volume') + ' Som ligado (N)', '#aaa'); if (Game.panel === 'pause') renderPanel(); return; }
@@ -77,7 +80,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Space' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') tryDodge();
   if (e.code in SKILL_KEYS) useSkill(SKILL_KEYS[e.code]);
   if (e.code === 'KeyQ') usePotion();
-  if (e.code === 'KeyE') { const n = nearNPC(); if (n) talkTo(n); else { const v = villagerNear(); if (v) talkVillager(v); } }
+  if (e.code === 'KeyE') { const n = nearNPC(); if (n) talkTo(n); else { const v = villagerNear(); const s = nearSpot(); if (v) talkVillager(v); else if (s && !Game.fade) useSpot(s); } }
   if (e.code === 'KeyB' && !Game.panel) togglePanel('bestiary');
 });
 addEventListener('keyup', e => { Input.keys[e.code] = false; });
@@ -96,6 +99,7 @@ canvas.addEventListener('pointerdown', e => {
   // Toque: metade esquerda = joystick, metade direita = ataque
   Input.isTouch = true;
   e.preventDefault();
+  if (Game.state === 'playing' && !Game.panel && hudTap(e.clientX, e.clientY)) return;
   const j = Input.joy;
   if (Game.state === 'playing' && !Game.panel && e.clientX < W * 0.45 && !j.active) {
     Object.assign(j, { active: true, id: e.pointerId, bx: e.clientX, by: e.clientY, x: 0, y: 0 });

@@ -6,6 +6,7 @@
    ========================================================= */
 
 function zoneTheme(Z) {
+  if (Z.theme) return Z.theme;
   if (Z.safe) return 'vila';
   if (Z.endless) return 'abismo';
   return { tree: 'floresta', rock: 'caverna', cactus: 'deserto', pillar: 'castelo' }[Z.obstacle];
@@ -39,6 +40,8 @@ function makeGround(w) {
 
   if (theme === 'vila') groundVila(g, w);
   else if (theme === 'floresta') groundFloresta(g, w);
+  else if (theme === 'casa') { paintCasa(g, w); return cv; }
+  else if (theme === 'masmorra') { paintDungeon(g, w); return cv; }
   else if (theme === 'caverna') groundCaverna(g, w, '#2a2632');
   else if (theme === 'deserto') groundDeserto(g, w);
   else if (theme === 'castelo') groundCastelo(g, w);
@@ -117,12 +120,7 @@ function groundVila(g, w) {
 }
 
 function groundFloresta(g, w) {
-  // Trilha de terra serpenteando do portal até o fundo
-  g.strokeStyle = 'rgba(70,52,34,0.55)'; g.lineWidth = 70; g.lineCap = 'round'; g.lineJoin = 'round';
-  g.beginPath(); g.moveTo(60, w.h / 2);
-  for (let x = 300; x < w.w; x += 300) g.lineTo(x, w.h / 2 + Math.sin(x / 420) * 260);
-  g.stroke();
-  g.strokeStyle = 'rgba(90,66,42,0.35)'; g.lineWidth = 40; g.stroke();
+  paintOpen(g, w);   // estradas e o chão de cada lugar
   // Folhas secas, musgo e pedrinhas
   for (let i = 0; i < w.w * w.h / 900; i++) {
     const x = rand(0, w.w), y = rand(0, w.h);
@@ -327,7 +325,7 @@ function decorateZone(w, portal) {
   while (made < n && tries < 3000) {
     tries++;
     const x = rand(60, w.w - 60), y = rand(90, w.h - 40);
-    if (Math.hypot(x - portal.x, y - portal.y) < 220) continue;
+    if (Math.hypot(x - portal.x, y - portal.y) < 220 || (w.reserved && w.reserved(x, y))) continue;
     if (w.obstacles.some(o => !o.noCollide && Math.hypot((o.shape === 'rect' ? o.x + o.w / 2 : o.x) - x, (o.shape === 'rect' ? o.y + o.h / 2 : o.y) - y) < 80)) continue;
     const type = pick(kinds);
     const flat = type === 'fern' || type === 'shroom' || type === 'rubble' || type === 'bonepile';
@@ -412,7 +410,7 @@ function drawTree(o) {
 // ---------- Casas ----------
 const ROOFS = ['#5a2a24', '#2a3a52', '#4a2e4e', '#5a4428'];
 function drawHouse(o) {
-  const v = o.variant || 0, roof = ROOFS[v], x = o.x, y = o.y, w = o.w, h = o.h;
+  const v = o.variant || 0, roof = o.ruined ? '#3a3228' : ROOFS[v], x = o.x, y = o.y, w = o.w, h = o.h;
   const wallTop = y + 34, wallH = h - 34;
   ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.fillRect(x + 8, y + h - 2, w, 14);
   // Base de pedra
@@ -432,7 +430,7 @@ function drawHouse(o) {
   const chx = v % 2 ? x + w * 0.22 : x + w * 0.72;
   R(chx, y - 14, 18, 36, 1, '#46403a', 1.5);
   ctx.fillStyle = '#2e2a26'; ctx.fillRect(chx - 2, y - 18, 22, 6);
-  for (let i = 0; i < 4; i++) {
+  if (!o.ruined) for (let i = 0; i < 4; i++) {
     const t = (Game.time * 0.35 + i / 4) % 1;
     ctx.fillStyle = `rgba(140,135,130,${0.28 * (1 - t)})`;
     circle(chx + 9 + Math.sin(t * 6 + i) * 6 + t * 14, y - 22 - t * 60, 5 + t * 9);
@@ -456,6 +454,12 @@ function drawHouse(o) {
   // Janelas com floreira
   for (const wx of [x + 14, x + w - 42]) {
     const wy = wallTop + 22;
+    if (o.ruined) {
+      // Abandonada: janela escura com tábuas pregadas
+      R(wx - 3, wy - 3, 34, 30, 1, '#2a1c12', 1); ctx.fillStyle = '#0a0806'; ctx.fillRect(wx, wy, 28, 24);
+      line(wx - 4, wy + 3, wx + 32, wy + 18, '#5a4630', 6); line(wx - 4, wy + 20, wx + 32, wy + 8, '#4a3826', 6);
+      continue;
+    }
     R(wx - 3, wy - 3, 34, 30, 1, '#2a1c12', 1);
     const gl = ctx.createLinearGradient(0, wy, 0, wy + 24);
     gl.addColorStop(0, '#ffd27a'); gl.addColorStop(1, '#e08a2a');
@@ -474,6 +478,8 @@ function drawHouse(o) {
   for (let k = 1; k < 4; k++) { ctx.beginPath(); ctx.moveTo(dx + k * 7.5, dy + 6); ctx.lineTo(dx + k * 7.5, dy + 50); ctx.stroke(); }
   ctx.fillStyle = '#8a7a5a'; ctx.fillRect(dx + 2, dy + 18, 10, 2); ctx.fillRect(dx + 2, dy + 38, 10, 2);
   ctx.fillStyle = '#d8a54a'; circle(dx + 24, dy + 30, 1.8);
+  if (o.ruined) { shape('#0a0806', () => ctx.ellipse(x + w * 0.66, y + 14, 17, 11, 0.5, 0, TAU), 2); return; }
+  if (o.kael) drawKaelHouse(o);
   // Lanterna ao lado da porta
   R(dx + 34, dy + 4, 8, 10, 1, '#1a1612', 1); ctx.fillStyle = '#ffcf6a'; ctx.fillRect(dx + 36, dy + 6, 4, 6);
   addLight(dx + 38, dy + 9, 110, 0.7); addGlow(dx + 38, dy + 9, 26, '#ffb04a', 0.4);
@@ -828,7 +834,8 @@ function drawProp(o) {
 // =========================================================
 function addLandmark(w, portal, theme) {
   if (theme === 'abismo') return;
-  const lx = Math.round(w.w * rand(0.5, 0.68)), ly = Math.round(w.h * (Math.random() < 0.5 ? 0.3 : 0.68));
+  const at = w.landmarkAt;
+  const lx = at ? at.x : Math.round(w.w * rand(0.5, 0.68)), ly = at ? at.y : Math.round(w.h * (Math.random() < 0.5 ? 0.3 : 0.68));
   const L = { type: theme, x: lx, y: ly };
   // Abre espaço: tira o que estiver em cima do marco
   const clear = (rx, ry) => { w.obstacles = w.obstacles.filter(o => o.shape === 'rect' || ((o.x - lx) / rx) ** 2 + ((o.y - ly) / ry) ** 2 > 1); };

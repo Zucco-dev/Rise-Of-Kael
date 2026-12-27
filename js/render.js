@@ -158,6 +158,7 @@ function drawGroundDeco(o) {
 
 function drawObstacle(o) {
   const s = o.size || 1;
+  if (PROPS[o.type]) { PROPS[o.type](o); return; }
   switch (o.type) {
     case 'tree':
       shadow(o.x, o.y + 4, 28 * s, 9 * s);
@@ -947,6 +948,8 @@ function drawWorld() {
   ctx.fillStyle = '#050403'; ctx.fillRect(cam.x - 400, cam.y - 400, VW + 800, VH + 800);
   if (gw > 0 && gh > 0) ctx.drawImage(world.ground, gx, gy, gw, gh, gx, gy, gw, gh);
   drawLandmarkFX();
+  drawHomeWall();
+  drawOpenGround();
   for (const o of world.obstacles) if (o.noCollide && o.x > x0 && o.x < x1 && o.y > y0 && o.y < y1) drawGroundDeco(o);
 
   // Poças de veneno
@@ -968,7 +971,7 @@ function drawWorld() {
     ctx.beginPath(); ctx.ellipse(P.x, P.y, P.wave.r, P.wave.r * 0.75, 0, 0, TAU); ctx.stroke();
     addLight(P.x, P.y, P.wave.r + 60, 0.5 * (1 - k));
   }
-  for (const p of world.portals) drawPortal(p);
+  for (const p of world.portals) if (p.kind) drawDoorPortal(p); else drawPortal(p);
   for (const p of world.pickups) drawPickup(p);
   for (const c of world.corpses) drawCorpse(c);
 
@@ -978,11 +981,12 @@ function drawWorld() {
     if (o.noCollide) continue;
     const oy = o.shape === 'rect' ? o.y + o.h : o.y;
     const ox = o.shape === 'rect' ? o.x + o.w / 2 : o.x;
-    if (ox > x0 - 120 && ox < x1 + 120 && oy > y0 && oy < y1 + 80) list.push({ y: oy, f: () => drawObstacle(o) });
+    if (ox > x0 - 120 && ox < x1 + 120 && oy > y0 && oy < y1 + 170) list.push({ y: oy, f: () => drawObstacle(o) });
   }
   for (const n of world.npcs) list.push({ y: n.y, f: () => drawNPC(n) });
   sideDrawables(list);
   drawSecret(list);
+  drawOpenList(list);
   const ev = world.event;
   if (ev && ev.x !== undefined) list.push({ y: ev.y, f: () => drawEventObject(ev) });
   for (const c of world.openChests) list.push({ y: c.y, f: () => drawOpenChest(c) });
@@ -1125,26 +1129,15 @@ function hudPanel(x, y, w, h) {
 function drawMinimap(x, y, mw) {
   const sc = mw / world.w, mh = world.h * sc;
   ctx.fillStyle = 'rgba(10,8,16,0.78)'; rrect(x - 4, y - 4, mw + 8, mh + 8, 8);
-  ctx.fillStyle = world.Z.ground; ctx.fillRect(x, y, mw, mh);
-  ctx.fillStyle = 'rgba(0,0,0,0.45)';
-  for (const o of world.obstacles) {
-    if (o.noCollide || o.type === 'lamp' || o.type === 'invisible') continue;
-    if (o.shape === 'rect') ctx.fillRect(x + o.x * sc, y + o.y * sc, Math.max(2, o.w * sc), Math.max(2, o.h * sc));
-    else ctx.fillRect(x + o.x * sc - 1, y + o.y * sc - 1, 2.5, 2.5);
-  }
-  // Marco da zona (lago, oásis, abismo...)
-  const L = world.landmark;
-  if (L && fogSeen(L.x, L.y)) {
-    ctx.fillStyle = L.type === 'caverna' ? '#000' : L.type === 'castelo' ? '#6a1020' : '#2a6a8a';
-    if (L.type === 'caverna') ctx.fillRect(x + (L.x - L.w / 2) * sc, y + (L.y - L.h / 2) * sc, L.w * sc, L.h * sc);
-    else if (L.type === 'castelo') ctx.fillRect(x + (L.x - L.w / 2) * sc, y + (L.y - L.h / 2) * sc, L.w * sc, L.h * sc);
-    else { ctx.beginPath(); ctx.ellipse(x + L.x * sc, y + L.y * sc, L.rx * sc, L.ry * sc, 0, 0, TAU); ctx.fill(); }
-  }
+  Game.mm = { x, y, w: mw, h: mh };   // toque aqui abre o mapa grande
+  ctx.drawImage(world.mini, x, y, mw, mh);
   drawFogMinimap(x, y, sc);
   // Área visível
   ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 1;
   ctx.strokeRect(x + Math.max(0, cam.x) * sc, y + Math.max(0, cam.y) * sc, Math.min(world.w, VW) * sc, Math.min(world.h, VH) * sc);
+  drawOpenMinimap(x, y, sc);
   for (const p of world.portals) {
+    if (p.kind === 'crypt') continue;
     ctx.fillStyle = zoneUnlocked(p.to) ? '#5aff9a' : '#666';
     ctx.beginPath(); ctx.arc(x + p.x * sc, y + p.y * sc, 3.5, 0, TAU); ctx.fill();
   }
@@ -1173,7 +1166,7 @@ function drawMinimap(x, y, mw) {
   ctx.lineTo(px + Math.cos(a - 2.4) * 4, py + Math.sin(a - 2.4) * 4);
   ctx.fill();
   // Relógio da vila / área explorada
-  const lab = world.Z.safe ? `${timeOfDayLabel()}${world.weather && world.weather.type === 'chuva' ? ' · chuva' : ''}` : world.Z.endless ? '' : `Explorado ${Math.round(fogExplored() * 100)}%`;
+  const lab = world.Z.dungeon || world.Z.fixedDark ? '' : world.Z.open ? `${timeOfDayLabel()} · ${Math.round(fogExplored() * 100)}% explorado` : world.Z.safe ? `${timeOfDayLabel()}${world.weather && world.weather.type === 'chuva' ? ' · chuva' : ''}` : world.Z.endless ? '' : `Explorado ${Math.round(fogExplored() * 100)}%`;
   if (lab) outlinedText(lab, x + mw / 2, y + mh + 16, '#b8a888', 11);
   return mh;
 }
@@ -1315,7 +1308,8 @@ function drawHUD() {
   const cx = W / 2;
   // Minimapa: embaixo do painel no computador, canto superior direito no celular
   const mmW = small ? 100 : 170;
-  if (small) drawMinimap(W - mmW - 12, 12, mmW); else drawMinimap(12, 128, mmW);
+  Game.mm = null;
+  if (world.Z.fixedDark) { /* dentro de casa não precisa de minimapa */ } else if (small) drawMinimap(W - mmW - 12, 12, mmW); else drawMinimap(12, 128, mmW);
   if (!Input.isTouch) drawSkillBar();
   if (world.boss) drawEdgeArrow(world.boss.x, world.boss.y, '#ff4a6a', 'Chefe', 'skull');
   const ev = world.event;
@@ -1349,8 +1343,9 @@ function drawHUD() {
   // No celular, abates e missão aparecem embaixo do painel do Kael
   if (small && !world.Z.safe && !world.boss) {
     const need = world.Z.bossKills;
-    outlinedText(`${zoneTitle()} · chefe ${Math.min(world.kills, need)}/${need}`, 14, 134, '#ffc890', 11, 'left');
-    bar(14, 140, pw - 2, 7, world.kills / need, 'rgba(0,0,0,0.6)', '#ff8a3a', '#a03a10', null);
+    if (need === Infinity) outlinedText(`${zoneTitle()} · ${openStatus()}`, 14, 134, '#ffc890', 11, 'left');
+    else outlinedText(`${zoneTitle()} · chefe ${Math.min(world.kills, need)}/${need}`, 14, 134, '#ffc890', 11, 'left');
+    if (need !== Infinity) bar(14, 140, pw - 2, 7, world.kills / need, 'rgba(0,0,0,0.6)', '#ff8a3a', '#a03a10', null);
   }
 
   if (world.boss) {
@@ -1360,13 +1355,15 @@ function drawHUD() {
   } else if (!world.Z.safe && !small) {
     outlinedText(zoneTitle(), cx, 30, S.nightmare || world.Z.endless ? '#ff9ab0' : '#e8e4f0', 15);
     const need = world.Z.bossKills;
-    bar(cx - 120, 38, 240, 9, world.kills / need, 'rgba(0,0,0,0.6)', '#ff8a3a', '#a03a10', null);
-    outlinedText(`Abates para o ${world.Z.endless ? 'guardião' : 'chefe'}: ${Math.min(world.kills, need)} / ${need}`, cx, 64, '#ffc890', 12);
+    if (need !== Infinity) bar(cx - 120, 38, 240, 9, world.kills / need, 'rgba(0,0,0,0.6)', '#ff8a3a', '#a03a10', null);
+    if (need === Infinity) outlinedText(openStatus(), cx, 50, '#ffc890', 12);
+    else outlinedText(`Abates para o ${world.Z.endless ? 'guardião' : 'chefe'}: ${Math.min(world.kills, need)} / ${need}`, cx, 64, '#ffc890', 12);
   } else if (!small) {
     outlinedText(world.Z.name, cx, 30, '#e8e4f0', 15);
   }
 
 
+  drawOpenHUD(cx, small);
   const npc = nearNPC();
   if (npc && Game.state === 'playing' && !Game.panel) {
     const msg = Input.isTouch ? `Toque no ${npc.name.split(',')[0]} para falar` : `[E] ou clique para falar com ${npc.name.split(',')[0]}`;
@@ -1379,7 +1376,7 @@ function drawHUD() {
   if (Game.hintT > 0 && Game.state === 'playing' && !tutorialActive()) {
     ctx.globalAlpha = Math.min(1, Game.hintT);
     const msg = Input.isTouch ? 'Arraste à esquerda para andar · Toque à direita para atacar · botão de esquiva'
-                              : 'WASD andar · Clique atacar · Espaço esquivar · 1-4 habilidades · Q poção · E falar · Esc pausa';
+                              : 'WASD andar · Clique atacar · Espaço esquivar · 1-4 habilidades · Q poção · E usar · M mapa · Esc pausa';
     ctx.font = `14px ${HUD_FONT}`;
     const tw = ctx.measureText(msg).width + 28;
     hudPanel(cx - tw / 2, H - 60, tw, 32);
@@ -1401,7 +1398,8 @@ function drawHUD() {
     ctx.fillStyle = 'rgba(20,0,6,0.78)'; ctx.fillRect(0, 0, W, H);
     outlinedText('Kael caiu...', cx, H / 2 - 30, '#e0303e', 44);
     outlinedText(`Você perdeu ${Game.deathLost} moedas`, cx, H / 2 + 12, '#e8b830', 18);
-    outlinedText(Input.isTouch ? 'Toque para voltar à vila' : 'Clique ou aperte Enter para voltar à vila', cx, H / 2 + 52, '#bbb', 15);
+    const f = respawnPoint(), where = f ? `acordar na fogueira: ${f.name}` : 'voltar à vila';
+    outlinedText(`${Input.isTouch ? 'Toque' : 'Clique ou aperte Enter'} para ${where}`, cx, H / 2 + 52, '#bbb', 15);
   }
 }
 

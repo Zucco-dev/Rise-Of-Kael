@@ -15,7 +15,7 @@ function freePointNear(minD, maxD) {
   for (let i = 0; i < 50; i++) {
     const a = rand(0, TAU), d = rand(minD, maxD);
     const x = P.x + Math.cos(a) * d, y = P.y + Math.sin(a) * d;
-    if (x > 80 && y > 80 && x < world.w - 80 && y < world.h - 80 && !blockedAt(x, y, 30) && Math.hypot(x - 90, y - world.h / 2) > 200) return { x, y };
+    if (x > 80 && y > 80 && x < world.w - 80 && y < world.h - 80 && !blockedAt(x, y, 30) && Math.hypot(x - 90, y - world.h / 2) > 200 && !openBlocked(x, y)) return { x, y };
   }
   return null;
 }
@@ -64,11 +64,12 @@ function finishZoneEvent(success) {
 function updateZoneEvent(dt) {
   for (const c of world.openChests) c.t += dt;
   world.openChests = world.openChests.filter(c => c.t < 8);
-  if (world.Z.safe) return;
+  if (world.Z.safe || world.Z.dungeon) return;
   const ev = world.event;
   if (!ev) {
     if (world.boss || Game.state !== 'playing') return;
     world.eventT -= dt;
+    if (world.eventT <= 0 && openBlocked(P.x, P.y)) world.eventT = 8;   // nada de emboscada em cima de um acampamento
     if (world.eventT <= 0) startZoneEvent(pick(['emboscada', 'santuario', 'bau']));
     return;
   }

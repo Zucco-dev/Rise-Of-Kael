@@ -56,7 +56,7 @@ function progressSide(q, n = 1) {
 function freeSpot(minFromPortal = 400, r = 24) {
   for (let i = 0; i < 200; i++) {
     const x = rand(120, world.w - 120), y = rand(140, world.h - 100);
-    if (Math.hypot(x - 90, y - world.h / 2) < minFromPortal || blockedAt(x, y, r)) continue;
+    if (Math.hypot(x - 90, y - world.h / 2) < minFromPortal || blockedAt(x, y, r) || openBlocked(x, y)) continue;
     return { x, y };
   }
   return { x: world.w / 2, y: world.h / 2 };
@@ -168,7 +168,7 @@ function updateSide(dt) {
     }
     if (sh.state === 'active') {
       sh.t -= dt; sh.spawnT -= dt;
-      if (sh.spawnT <= 0 && world.enemies.length < world.Z.maxEnemies + 8) {
+      if (sh.spawnT <= 0 && (world.Z.open ? world.enemies.filter(e => e.toShrine).length : world.enemies.length) < world.Z.maxEnemies + 8) {
         sh.spawnT = 1.4;
         const a = rand(0, TAU), x = clamp(sh.x + Math.cos(a) * 380, 60, world.w - 60), y = clamp(sh.y + Math.sin(a) * 300, 60, world.h - 60);
         if (!blockedAt(x, y, 18)) { const e = makeEnemy(pick(world.Z.enemies), x, y, Math.random() < 0.08); e.toShrine = sh; world.enemies.push(e); }

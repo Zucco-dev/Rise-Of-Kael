@@ -158,11 +158,14 @@ function addGround(w, tufts) {
 
 function buildVila(w) {
   const cx = w.w / 2;
+  w.spots = [fireSpot(VILA_FIRE)];
   const houses = [
     { x: 140, y: 110, roof: '#4a2a2a' }, { x: 420, y: 90, roof: '#2a3448' },
     { x: 840, y: 90, roof: '#3a2a48' }, { x: 1120, y: 110, roof: '#48382a' },
   ];
-  for (const h of houses) w.obstacles.push({ shape: 'rect', type: 'house', x: h.x, y: h.y, w: 150, h: 110, roof: h.roof });
+  for (const h of houses) w.obstacles.push({ shape: 'rect', type: 'house', x: h.x, y: h.y, w: 150, h: 110, roof: h.roof, kael: h.x === 420 });
+  w.obstacles.push({ type: 'campfire', x: VILA_FIRE.x, y: VILA_FIRE.y, r: 14, fire: VILA_FIRE, lowBlock: true });
+  w.portals.push({ x: HOME_DOOR.x, y: HOME_DOOR.y, r: 20, to: 'casa', kind: 'home', label: 'Sua casa' });
   w.obstacles.push({ type: 'fountain', x: cx, y: 420, r: 46 });
   w.obstacles.push({ shape: 'rect', type: 'stall', x: 250, y: 470, w: 120, h: 50 });
   w.obstacles.push({ shape: 'rect', type: 'board', x: 1030, y: 480, w: 70, h: 20 });
@@ -211,8 +214,12 @@ function buildZone(w) {
 
 function createWorld(id) {
   const w = baseWorld(id);
-  if (id === 0) buildVila(w); else buildZone(w);
-  w.ground = makeGround(w);
+  const make = () => {
+    if (w.Z.build) w.Z.build(w); else if (w.Z.open) buildOpen(w); else if (id === 0) buildVila(w); else buildZone(w);
+    w.ground = makeGround(w);
+    w.mini = makeMini(w);
+  };
+  if (w.Z.seed) withSeed(w.Z.seed, make); else make();   // zona aberta: o mapa é sempre o mesmo
   return w;
 }
 
@@ -230,20 +237,26 @@ function rescueLeftovers() {
   }
 }
 
-function changeZone(id, fromId) {
+function changeZone(id, fromId, at) {
   rescueLeftovers();
+  storeFog();
+  const old = world;
   world = createWorld(id);
+  if (old) for (const cv of [old.ground, old.mini]) if (cv) cv.width = cv.height = 0;   // devolve a memória do mapa anterior
   particles.length = 0; texts.length = 0; ambient.length = 0;
-  if (id === 0) {
+  if (at) { P.x = at.x; P.y = at.y; }
+  else if (world.Z.start) { P.x = world.Z.start.x; P.y = world.Z.start.y; }
+  else if (id === 0) {
     const back = fromId ? world.portals.find(p => p.to === fromId) : null;
     if (back) { P.x = back.x; P.y = back.y - 75; }
     else { P.x = world.w / 2; P.y = 560; }
   } else {
     P.x = 170; P.y = world.h / 2;
-    for (let i = 0; i < 8; i++) spawnEnemy(true);
+    if (!world.Z.open) for (let i = 0; i < 8; i++) spawnEnemy(true);
   }
   setupWeather();
   setupFog();
+  setupOpen();
   setupSecret();
   setupSide();
   P.kbx = P.kby = 0;
@@ -251,10 +264,11 @@ function changeZone(id, fromId) {
   updateCamera(0, true);
   const Z = world.Z;
   let sub = 'Área segura';
-  if (Z.endless) sub = `Andar ${world.floor} · ${Z.bossKills} abates por andar · recorde: andar ${S.abyssBest}`;
+  if (Z.sub) sub = (S.nightmare && !Z.safe ? 'Pesadelo · ' : '') + Z.sub;
+  else if (Z.endless) sub = `Andar ${world.floor} · ${Z.bossKills} abates por andar · recorde: andar ${S.abyssBest}`;
   else if (!Z.safe) sub = `${S.nightmare ? 'Pesadelo · ' : ''}Nível recomendado ${S.nightmare ? 30 : Z.level} · ${Math.min(world.kills, Z.bossKills)}/${Z.bossKills} abates para chamar o chefe`;
   showBanner(Z.name, sub);
-  Snd.setZone(id);
+  Snd.setZone(Z.music ?? id);
   Snd.setBoss(false);
   saveGame();
 }
@@ -281,21 +295,21 @@ function updatePortals(dt) {
   if (world.portalDwell.t >= PORTAL_DWELL) {
     world.portalDwell = null;
     Snd.play('portal');
-    goToZone(p.to, world.id);
+    goToZone(p.to, world.id, p.arrive);
   }
 }
 
 // Troca de zona com escurecimento (fade)
-function goToZone(to, from) {
+function goToZone(to, from, at) {
   if (Game.fade) return;
-  Game.fade = { phase: 'out', t: 0, to, from };
+  Game.fade = { phase: 'out', t: 0, to, from, at };
 }
 function updateFade(dt) {
   const f = Game.fade;
   if (!f) return;
   f.t += dt;
   if (f.phase === 'out' && f.t >= FADE_TIME) {
-    changeZone(f.to, f.from);
+    if (f.fn) f.fn(); else changeZone(f.to, f.from, f.at);
     f.phase = 'in'; f.t = 0;
   } else if (f.phase === 'in' && f.t >= FADE_TIME) Game.fade = null;
 }
