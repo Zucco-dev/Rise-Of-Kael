@@ -2,7 +2,7 @@
    RISE OF KAEL — smith.js
    Brom, o Ferreiro: desmontar, reforjar, gemas e fundir itens
    ========================================================= */
-let smithTab = 'desmontar';
+let smithTab = 'aprimorar';
 let fuseArmed = '';
 
 function smithItems() {
@@ -93,7 +93,7 @@ function fuseGroup(g) {
 
 // ---------- Janela ----------
 function viewSmith() {
-  const tabs = [['desmontar', 'Desmontar'], ['reforjar', 'Reforjar'], ['gemas', 'Gemas'], ['fundir', 'Fundir']];
+  const tabs = [['aprimorar', 'Aprimorar'], ['desmontar', 'Desmontar'], ['reforjar', 'Reforjar'], ['gemas', 'Gemas'], ['fundir', 'Fundir']];
   const head = `<h2>${ico('hammer')} Forja do Brom</h2>
     ${Game.talkLine ? `<p class="npc-talk">"${Game.talkLine}"</p>` : ''}
     <div class="purse"><div><span class="muted small">Minério</span><b class="frag">${ico('hammer')} ${S.ore}</b></div>
@@ -101,7 +101,8 @@ function viewSmith() {
     <div class="tabs">${tabs.map(([id, n]) => `<button class="tab ${smithTab === id ? 'on' : ''}" data-action="smithTab" data-key="${id}">${n}</button>`).join('')}</div>`;
   const sel = smithItems().find(i => i.id === selectedItemId);
   let body = '';
-  if (smithTab === 'desmontar') {
+  if (smithTab === 'aprimorar') body = viewUpgrade();
+  else if (smithTab === 'desmontar') {
     const cells = S.inventory.map(it => itemCard(it)).join('');
     body = `<p class="muted small">Desmonte itens que você não usa para ganhar <b>minério</b>. Gemas encaixadas voltam para você. Itens travados não são desmontados.</p>
       <div class="inv-grid">${cells || '<p class="muted">Inventário vazio.</p>'}</div>

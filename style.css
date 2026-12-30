@@ -150,6 +150,10 @@ canvas { display: block; width: 100%; height: 100%; outline: none; cursor: cross
   display: flex; align-items: center; justify-content: center;
 }
 #skill-buttons button.ready { border-color: var(--gold); box-shadow: 0 0 10px rgba(216,165,74,0.5); }
+#btn-potion.need { border-color: #ff5a6a; animation: needPotion 0.7s infinite alternate; }
+@keyframes needPotion { to { box-shadow: 0 0 18px 4px rgba(255,70,90,0.75); } }
+/* Celular deitado: em fila ao lado da esquiva, senão a coluna passa do topo da tela */
+@media (max-height: 520px) { #skill-buttons { flex-direction: row-reverse; bottom: 84px; right: 92px; } }
 #skill-buttons .cd { position: absolute; inset: 0; border-radius: 50%; pointer-events: none; }
 
 /* Tooltip dos itens */

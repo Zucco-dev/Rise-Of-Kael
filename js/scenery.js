@@ -42,10 +42,11 @@ function makeGround(w) {
   else if (theme === 'floresta') groundFloresta(g, w);
   else if (theme === 'casa') { paintCasa(g, w); return cv; }
   else if (theme === 'masmorra') { paintDungeon(g, w); return cv; }
-  else if (theme === 'caverna') groundCaverna(g, w, '#2a2632');
+  else if (theme === 'caverna') groundCaverna(g, w);
   else if (theme === 'deserto') groundDeserto(g, w);
   else if (theme === 'castelo') groundCastelo(g, w);
   else groundAbismo(g, w);
+  if (Z.open && theme !== 'floresta') paintOpen(g, w);
   if (w.landmark) paintLandmark(g, w.landmark);
 
   // Tufos de capim e flores

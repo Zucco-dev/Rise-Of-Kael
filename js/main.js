@@ -51,6 +51,7 @@ function update(dt) {
   }
   updateOpen(dt, wdt);
   updateSide(dt);
+  updateLife(dt, wdt);
   revealFog();
   updateSecret(dt);
   updateWeather(dt);

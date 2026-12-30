@@ -19,6 +19,17 @@ const PORTAL_DWELL = 0.4;   // segundos parado no portal para ativar (evita entr
 const FADE_TIME = 0.28;     // duração do escurecimento ao trocar de zona
 const POTION_PRICE = 30;
 const POTION_HEAL = 0.35;   // cura 35% da vida máxima
+const BELT = 8;             // poções que cabem no cinto; o resto fica guardado e volta na vila ou na fogueira
+const POTION_CD = 12;       // segundos entre uma poção e outra
+const ELIXIR = { potions: 20, dmg: 1.25, taken: 0.8, max: 9 };   // Elixir do Fundo (Lia): dura um andar do Abismo
+
+// ---------- Dano que o Kael leva e cura de graça ----------
+const DEF_K = 2;                                  // redução = 100 / (100 + defesa * DEF_K)
+const THREAT = [1, 0.86, 1.1, 1.45, 1.65, 1.1];       // peso do dano por tier da zona (Floresta fica como era; Abismo cresce sozinho)
+const MIN_HIT = { nightmare: 0.055, abyss: 0.05 }; // um golpe comum tira pelo menos isso da vida, por melhor que seja a armadura
+const MAX_HIT = 0.65;                             // e nenhum golpe tira mais que isso
+const STEAL_CAP = 0.03;                           // roubo de vida e cura por abate: até 3% da vida por segundo
+const DEEP_FLOOR = 20;                            // deste andar em diante a cura de graça cai pela metade
 const DEATH_PENALTY = 0.15; // perde 15% das moedas ao morrer
 const ELITE_CHANCE = 0.07;  // chance de um inimigo nascer elite
 
@@ -192,7 +203,7 @@ const AFFIXES = {
 const NIGHTMARE = { hp: [1, 14, 5, 3, 2], dmg: [1, 5, 2.8, 2, 1.6], reward: [1, 6, 3, 2, 1.6] };
 // Abismo Infinito: cada andar fica mais forte; derrote o guardião para descer
 // Testado com um personagem recém-zerado (nível 22, épicos tier 4 +5): andares 1–10 tranquilos, ~20 começa a apertar
-const ABYSS = { hp: 1.6, dmg: 1.5, reward: 1.6, hpGrowth: 1.13, dmgGrowth: 1.09, rewardGrowth: 1.1, checkpointEvery: 5 };
+const ABYSS = { hp: 1.6, dmg: 1.5, reward: 1.6, hpGrowth: 1.13, dmgGrowth: 1.09, rewardGrowth: 1.1 };   // regras especiais por andar em endgame.js
 
 // ---------- Eventos de zona ----------
 // Acontecem de tempos em tempos nas zonas de combate (nunca durante o chefe)
@@ -313,7 +324,12 @@ const ACHIEVEMENTS = [
   { id: 'ferreiro',   icon: 'hammer', name: 'Obra-Prima',           desc: 'Aprimore um item até +10.',                   check: s => s.stats.maxPlus >= 10 },
   { id: 'rico',       icon: 'coin', name: 'Rico',                 desc: 'Tenha 10.000 moedas de uma vez.',             check: s => s.coins >= 10000 },
   { id: 'eventos',    icon: 'dice', name: 'Aventureiro',          desc: 'Complete 10 eventos de zona.',                check: s => s.stats.events >= 10 },
-  { id: 'mestre',     icon: 'book', name: 'Mestre das Técnicas',  desc: 'Aprenda as 4 habilidades.',                   check: s => SKILLS.every(k => (s.skillRanks[k.id] || 0) > 0) },
+  { id: 'mestre',     icon: 'book', name: 'Mestre das Técnicas',  desc: 'Aprenda 4 habilidades.',                      check: s => SKILLS.filter(k => s.skillRanks[k.id] > 0).length >= 4 },
+  { id: 'todas',      icon: 'book', name: 'Oito Caminhos',         desc: 'Aprenda as 8 habilidades.',                   check: s => SKILLS.every(k => s.skillRanks[k.id] > 0) },
+  { id: 'mais20',     icon: 'hammer', name: 'Forja do Fundo',      desc: 'Aprimore um item até +20.',                   check: s => s.stats.maxPlus >= 20 },
+  { id: 'cacadas',    icon: 'bow', name: 'Terror dos Monstros',    desc: 'Vença as 5 caçadas do Gael.',                 check: s => Object.keys(s.huntsDone).length >= 5 },
+  { id: 'portas',     icon: 'key', name: 'Quatro Portas',          desc: 'Abra as 4 portas seladas.',                   check: s => [1, 2, 3, 4].every(z => s.places[`${z}:porta`]) },
+  { id: 'renasceu',   icon: 'sparkle', name: 'De Novo, Kael',      desc: 'Renasça pela primeira vez.',                  check: s => s.rebirths >= 1 },
   { id: 'nivel30',    icon: 'star', name: 'Veterano',             desc: 'Chegue ao nível 30.',                         check: s => s.level >= 30 },
   { id: 'abismo5',    icon: 'abyss', name: 'Mergulhador',          desc: 'Conclua o andar 5 do Abismo.',                check: s => s.abyssBest >= 5 },
   { id: 'abismo15',   icon: 'spiral', name: 'Filho do Abismo',      desc: 'Conclua o andar 15 do Abismo.',               check: s => s.abyssBest >= 15 },
@@ -388,7 +404,7 @@ const NPC_LINES = {
   otto: [
     'Poucos voltam vivos daquelas terras... mas quem volta, volta com ouro. O que vai levar?',
     'Ha! Ouvi dizer que o Rei Slime virou geleia. Meus fregueses voltaram a sair de casa. Vai comprar alguma coisa?',
-    'Pedra Lunar da caverna! Isso vale ouro, garoto. Literalmente. Quer que eu afie alguma coisa?',
+    'Pedra Lunar da caverna! Isso vale ouro, garoto. Literalmente. Se quer afiar alguma coisa, fale com o Brom.',
     'Areia nas botas, cinza no cabelo... você está ficando com cara de herói. Compre algo antes de ir ao castelo.',
     'Se você entrar naquele castelo, leve poções. Muitas poções. Eu não aceito devolução de cliente morto.',
     'O herói de Aurin na minha barraca! Para você, os mesmos preços de sempre. Negócios são negócios.',

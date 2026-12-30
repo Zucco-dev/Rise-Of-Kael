@@ -26,6 +26,7 @@ function threatNear() {
     if (d < p.r + P.r + sp * 0.2 && (p.vx * dx + p.vy * dy) / (d * sp) > 0.85) return true;
   }
   for (const b of world.bombs) if (b.t < PERFECT.window && Math.hypot(P.x - b.x, P.y - b.y) < b.r + P.r) return true;
+  for (const s of world.strikes) if (s.t < PERFECT.window && segDist(P.x, P.y, s.x1, s.y1, s.x2, s.y2) < s.w / 2 + P.r) return true;
   const b = world.boss;
   if (b && b.hp > 0) {
     const dx = P.x - b.x, dy = P.y - b.y, d = Math.hypot(dx, dy) || 1;
@@ -133,9 +134,10 @@ function updateMoves(dt) {
     const c = world.echoes[i];
     c.t -= dt;
     if (c.t > 0) continue;
-    areaHit(c.x, c.y, 80, c.dmg, '#c89bff', 200);
-    burst(c.x, c.y, '#b46bff', 20, 260, true);
-    world.rings.push({ x: c.x, y: c.y, r: 80, t: 0.25, max: 0.25, color: '#b46bff' });
+    const cr = c.r || 80, cc = c.ice ? '#8ad7ff' : '#b46bff';
+    areaHit(c.x, c.y, cr, c.dmg, c.ice ? '#bfeaff' : '#c89bff', 200);
+    burst(c.x, c.y, cc, 20, 260, true);
+    world.rings.push({ x: c.x, y: c.y, r: cr, t: 0.25, max: 0.25, color: cc });
     Snd.play('puff');
     world.echoes.splice(i, 1);
   }
@@ -161,7 +163,9 @@ function drawMovesGround() {
     ctx.globalAlpha = 1;
     addGlow(r.x, r.y, r.r * k, r.color, 0.3 * (1 - k));
   }
+  drawSkillsGround();
   for (const c of world.echoes) {
+    if (c.ice) continue;
     ctx.save(); ctx.globalAlpha = 0.55 + Math.sin(c.t * 40) * 0.2;
     ctx.fillStyle = '#3a1e6a'; ellipse(c.x, c.y - 2, 9, 14); circle(c.x, c.y - 20, 7);
     ctx.restore();
@@ -170,6 +174,7 @@ function drawMovesGround() {
   for (const b of world.blades) {
     ctx.save(); ctx.translate(b.x, b.y - 4); ctx.rotate(b.ang);
     ctx.globalAlpha = Math.min(1, b.t * 4); ctx.lineCap = 'round';
+    if (b.dagger) { Poly([14, 0, 0, -4, -12, -1.5, -12, 1.5, 0, 4], '#d8e0f0', 1.2); ctx.restore(); addGlow(b.x, b.y, 20, '#bfe8ff', 0.4); continue; }
     ctx.strokeStyle = '#bfe8ff'; ctx.lineWidth = 7; ctx.beginPath(); ctx.arc(-22, 0, 34, -0.9, 0.9); ctx.stroke();
     ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(-22, 0, 36, -0.7, 0.7); ctx.stroke();
     ctx.restore();
@@ -253,7 +258,7 @@ function stalkAI(e, dt, d, nx, ny) {
 function guardBlocks(e) {
   if (e.D.ai !== 'guard' || e.guardBroken > 0 || e.stunT > 0) return false;
   if (Math.abs(angDiff(Math.atan2(P.y - e.y, P.x - e.x), e.gAng || 0)) > GUARD_ARC) return false;
-  if (P.swing !== 'normal') {
+  if (P.swing !== 'normal' || wieldType() === 'Machado') {
     // Golpe Final, contra-ataque e habilidades quebram a guarda
     e.guardBroken = 2.5;
     addText(e.x, e.y - e.r - 30, 'Guarda quebrada!', '#ffd84a', 16);

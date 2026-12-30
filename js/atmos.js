@@ -15,7 +15,9 @@ function isNight() { return world && world.Z.safe && nightAmount() > 0.6; }
 function worldDark() {
   let d = world.Z.dark;
   if (world.Z.fixedDark) return world.Z.fixedDark;
-  if (world.Z.open) d = d - 0.38 + 0.47 * nightAmount();
+  if (hasRule('breu')) return 0.97;
+  if (world.Z.noSky) d -= 0.12;
+  else if (world.Z.open) d = d - 0.38 + 0.47 * nightAmount();
   if (world.Z.safe) d = 0.12 + (d - 0.12 + 0.1) * nightAmount();
   const wt = world.weather;
   if (wt && (wt.type === 'chuva' || wt.type === 'neblina')) d = Math.min(0.92, d + 0.06);

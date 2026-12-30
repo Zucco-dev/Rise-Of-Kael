@@ -200,6 +200,7 @@ function updateSide(dt) {
 }
 
 function onKillExtra(e) {
+  if (e.hunt) { huntKilled(e); return; }
   if (e.named) {
     const q = SIDE_QUESTS.find(x => x.type === 'hunt' && x.zone === world.id);
     dropItem(e.x, e.y, makeItem(world.itemTier, 2));
@@ -264,6 +265,7 @@ function drawSideHUD() {
     const r = sd.relics.reduce((a, b) => Math.hypot(P.x - a.x, P.y - a.y) < Math.hypot(P.x - b.x, P.y - b.y) ? a : b);
     drawEdgeArrow(r.x, r.y, '#8ad7ff', '', 'sparkle');
   }
+  drawHuntHUD();
   const named = world.enemies.find(e => e.named && e.hp > 0);
   if (named) drawEdgeArrow(named.x, named.y, '#ff9a5a', named.named.name, 'skull');
 }
@@ -447,6 +449,7 @@ function villagerNear() {
   return vs ? vs.find(v => Math.hypot(P.x - v.x, P.y - v.y) < 70) : null;
 }
 function talkVillager(v) {
+  if (VSTORY[v.id]) { openVillager(v); return; }
   v.say = v.lines[v.line % v.lines.length]; v.line++; v.talkT = 5;
   Snd.play('ui');
 }

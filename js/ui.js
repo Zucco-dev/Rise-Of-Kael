@@ -25,6 +25,7 @@ function toast(html, color = '#fff') {
 }
 
 function openPanel(name) {
+  rebirthArmed = false;
   Game.panel = name;
   selectedItemId = null;
   resetArmed = false;
@@ -49,7 +50,8 @@ function renderPanel() {
   const views = { inventory: viewInventory, stats: viewStats, quests: viewQuests, shop: viewShop, pause: viewPause,
     talents: viewTalents, achievements: viewAchievements, story: viewStory, chest: viewChest, smith: viewSmith,
     bestiary: viewBestiary, challenges: viewChallenges, map: viewMap, fire: viewFire,
-    bed: viewBed, homeChest: viewHomeChest, home: viewHome };
+    bed: viewBed, homeChest: viewHomeChest, home: viewHome,
+    abyss: viewAbyss, vespera: viewVespera, skins: viewSkins, villager: viewVillager };
   const scroll = el.scrollTop;
   el.classList.toggle('story-panel', Game.panel === 'story');
   el.classList.toggle('chest-panel', Game.panel === 'chest');
@@ -92,6 +94,8 @@ function itemInfoHTML(it) {
     <div class="detail-stats">${itemStatLines(it).join('<br>')}</div>
     ${aff.length ? `<div class="affixes">${aff.join('<br>')}</div>` : ''}
     ${it.power ? `<div class="power">★ ${LEGENDARY_POWERS[it.power].name}: ${LEGENDARY_POWERS[it.power].desc}</div>` : ''}
+    ${setInfoHTML(it)}
+    ${awakenLevel(it) ? `<div class="small" style="color:#c88aff">✦ Desperto: ${AWAKEN_TEXT[it.slot]}${awakenLevel(it) > 1 ? ' (x2)' : ''}</div>` : ''}
     ${socketsHTML(it)}`;
 }
 function socketsHTML(it) {
@@ -163,7 +167,8 @@ function viewInventory() {
 
   return `<h2>${ico('bag')} Inventário <small>${S.inventory.length}/${INVENTORY_SIZE}</small></h2>
     <div class="equips">${eq}</div>
-    <div class="row" style="margin:0 0 10px"><button class="btn primary" data-action="equipBest" ${bestUpgrades().length ? '' : 'disabled'}>${ico('bolt')} Equipar o melhor${bestUpgrades().length ? ` (${bestUpgrades().length})` : ''}</button></div>
+    <div class="row" style="margin:0 0 10px"><button class="btn primary" data-action="equipBest" ${bestUpgrades().length ? '' : 'disabled'}>${ico('bolt')} Equipar o melhor${bestUpgrades().length ? ` (${bestUpgrades().length})` : ''}</button>
+      <button class="btn" data-panel="skins">${ico('crown')} Visual e companheiro</button></div>
     <div class="inv-grid">${cells.join('')}</div>
     ${detail}
     <div class="row">
@@ -247,8 +252,9 @@ function viewQuests() {
         <div class="muted small">Todas as zonas ficam muito mais fortes, mas dão muito mais XP, moedas e itens do Pesadelo (tier 5). ${world.id === 0 ? '' : 'Só dá para mudar na vila.'}</div></div>
       <button class="btn ${S.nightmare ? '' : 'primary'}" data-action="nightmare" ${world.id === 0 ? '' : 'disabled'}>${S.nightmare ? 'Desligar' : 'Ligar'}</button>
     </div>` : '';
-  return `<h2>${ico('quill')} Missões</h2>${gael}${nightmare}${unlockInfo}
+  return `<h2>${ico('quill')} Missões</h2>${gael}${nightmare}${rebirthHTML()}${unlockInfo}
     ${active.length ? active.map(line).join('') : `<p class="muted">${S.finished ? 'Todas as missões foram concluídas. Desça o Abismo Infinito ou enfrente o Pesadelo!' : 'Nenhuma missão ativa. Derrote o próximo chefe para liberar mais.'}</p>`}
+    ${huntsHTML()}
     ${sideQuestsHTML()}
     ${challengesHTML()}
     ${locked ? `<p class="muted small">${ico('lock')} ${locked} missões em áreas ainda bloqueadas.</p>` : ''}
@@ -257,30 +263,20 @@ function viewQuests() {
 
 // ---------- Loja ----------
 function viewShop() {
-  const w = S.equip.arma, a = S.equip.armadura, r = S.equip.anel;
   const item = (title, desc, cost, action, enabled) => `<div class="shop-item">
     <div><b>${title}</b><div class="muted small">${desc}</div></div>
     <button class="btn primary" data-action="${action}" ${enabled && S.coins >= cost ? '' : 'disabled'}>${cost} moedas</button>
   </div>`;
-  const maxed = it => it.plus >= 10 ? ' (máximo)' : '';
   const stash = S.stash.length ? `<h3>${ico('box')} Baú do Otto <small class="muted">${S.stash.length}/${STASH_SIZE}</small></h3>
     <p class="muted small">Itens que ficaram no chão quando você saiu de uma zona. Clique para pegar.</p>
     <div class="inv-grid">${S.stash.map(it => itemCard(it, '', 'data-stash')).join('')}</div>
     <div class="row"><button class="btn" data-action="takeAll" ${S.inventory.length < INVENTORY_SIZE ? '' : 'disabled'}>Pegar tudo que couber</button></div>` : '';
   return `<h2>${ico('coin')} Loja do Otto</h2>
     <p class="npc-talk"><b>Otto:</b> “${npcLine('otto')}”</p>
-    <p>Suas moedas: <b class="gold">${S.coins}</b> · Poções: <b>${S.potions}</b></p>
-    ${item(`${ico('potion')} Poção de vida`, `Cura ${POTION_HEAL * 100}% da vida (tecla Q)`, POTION_PRICE, 'buyPotion', true)}
+    <p>Suas moedas: <b class="gold">${S.coins}</b> · Poções: <b>${S.potions}/${BELT}</b> no cinto${S.potionStash ? `, <b>${S.potionStash}</b> guardadas` : ''}</p>
+    ${item(`${ico('potion')} Poção de vida`, `Cura ${POTION_HEAL * 100}% da vida (tecla Q), uma a cada ${POTION_CD}s`, potionPrice(), 'buyPotion', true)}
     ${item(`${ico('chest')} Baú misterioso`, S.finished ? 'Item aleatório do Pesadelo (tier 5)' : `Item aleatório da ${ZONES[Math.min(S.unlocked, 4)].name}`, chestCost(), 'buyChest', S.inventory.length < INVENTORY_SIZE)}
-    ${w && !w.wooden
-      ? item(`${ico('hammer')} Afiar arma (+${Math.min(10, w.plus + 1)})${maxed(w)}`, `${itemDisplayName(w)}: +${2 + w.tier * 2} de dano`, upgradeCost(w), 'upWeapon', w.plus < 10)
-      : `<div class="shop-item"><div><b>${ico('hammer')} Afiar arma</b><div class="muted small">Equipe uma arma de verdade para afiar (a de madeira não aguenta).</div></div></div>`}
-    ${a
-      ? item(`${ico('shield')} Reforçar armadura (+${Math.min(10, a.plus + 1)})${maxed(a)}`, `${itemDisplayName(a)}: +${8 * a.tier} vida, +${a.tier} defesa`, upgradeCost(a), 'upArmor', a.plus < 10)
-      : `<div class="shop-item"><div><b>${ico('shield')} Reforçar armadura</b><div class="muted small">Equipe uma armadura para reforçar.</div></div></div>`}
-    ${r
-      ? item(`${ico('ring')} Lapidar anel (+${Math.min(10, r.plus + 1)})${maxed(r)}`, `${itemDisplayName(r)}: +${+(0.5 + r.tier * 0.3).toFixed(1)}% crítico e velocidade`, upgradeCost(r), 'upRing', r.plus < 10)
-      : `<div class="shop-item"><div><b>${ico('ring')} Lapidar anel</b><div class="muted small">Equipe um anel para lapidar.</div></div></div>`}
+    <p class="muted small">${ico('hammer')} Afiar arma, reforçar armadura e lapidar anel agora é com o <b>Brom</b>, na forja.</p>
     ${stash}`;
 }
 
@@ -306,10 +302,10 @@ function viewTalents() {
     const state = can ? 'ready' : r ? 'learned' : 'unlearned';
     return `<div class="skill ${state}">
       <span class="skill-icon">${ico(sk.icon)}</span>
-      <div class="grow"><b>${sk.name}</b> <span class="key">${sk.key}</span> ${pips(r, SKILL_MAX_RANK, '#d8a54a')}
+      <div class="grow"><b>${sk.name}</b> ${skillKeyOf(sk.id) ? `<span class="key">${skillKeyOf(sk.id)}</span>` : ''} ${pips(r, SKILL_MAX_RANK, '#d8a54a')}
         <span class="muted small">· recarga ${+(sk.cd * (1 - (Math.max(1, r) - 1) * SKILL_CD_PER_RANK)).toFixed(1)}s</span>
         <div class="small">${sk.desc(Math.max(1, r))}</div>
-        <div class="muted small ${r >= 3 ? 'gold' : ''}">${sk.r3}</div></div>
+        <div class="muted small ${r >= 3 ? 'gold' : ''}">${sk.r3}</div>${slotButtonHTML(sk)}</div>
       ${btn}
     </div>`;
   }).join('');
@@ -329,8 +325,8 @@ function viewTalents() {
     <div class="purse"><div><span class="muted small">Pontos de talento</span><b class="gold">${S.talentPoints}</b></div>
       <div><span class="muted small">Fragmentos de Técnica</span><b class="frag">${ico('scroll')} ${S.fragments}</b></div></div>
     <p class="muted small">Pontos de talento: 1 a cada ${TALENT_EVERY} níveis e 1 por conquista. Fragmentos: elites (às vezes), chefes, Gnomo Ladrão, eventos de zona e guardiões do Abismo.</p>
-    <h3>Habilidades <small class="muted">${learned}/${open} espaços usados${next ? ` · próximo espaço no nível ${next}` : ''}</small></h3>
-    <p class="muted small">Espaços abrem nos níveis ${SKILL_SLOTS.join(', ')}. Você escolhe qual habilidade aprender em cada um.</p>
+    <h3>Habilidades <small class="muted">${learned}/${SKILLS.length} aprendidas · ${open} espaços${next ? ` · próximo espaço no nível ${next}` : ''}</small></h3>
+    <p class="muted small">Espaços abrem nos níveis ${SKILL_SLOTS.join(', ')}. Dá para aprender as ${SKILLS.length}, mas só cabem ${SKILL_SLOTS.length} em uso: monte a sua combinação e troque quando quiser.</p>
     ${skills}
     <h3>Talentos passivos</h3>
     <div class="branches">${branches}</div>
@@ -495,6 +491,7 @@ document.addEventListener('click', e => {
     hideTooltip(); renderPanel(); return;
   }
   const id = +t.dataset.id;
+  if (extraAction(t.dataset.action, t)) return;
   switch (t.dataset.action) {
     case 'toTitle': backToTitle(); return;
     case 'fireRest': fireRest(); return;
@@ -513,7 +510,7 @@ document.addEventListener('click', e => {
     case 'replayIntro': openStory('intro'); return;
     case 'raiseSkill': {
       const sk = SKILLS.find(k => k.id === t.dataset.key);
-      if (raiseSkill(sk)) { Snd.play(skillRank(sk.id) === 1 ? 'rare' : 'levelup'); if (skillRank(sk.id) === 1) toast(`${ico(sk.icon)} Você aprendeu <b>${sk.name}</b>! Use com a tecla ${sk.key}.`, '#b46bff'); }
+      if (raiseSkill(sk)) { Snd.play(skillRank(sk.id) === 1 ? 'rare' : 'levelup'); if (skillRank(sk.id) === 1) toast(`${ico(sk.icon)} Você aprendeu <b>${sk.name}</b>! ${skillKeyOf(sk.id) ? `Use com a tecla ${skillKeyOf(sk.id)}.` : 'Coloque num espaço para usar.'}`, '#b46bff'); }
       break;
     }
     case 'raiseTalent':
@@ -560,7 +557,7 @@ document.addEventListener('click', e => {
       Snd.play(S.nightmare ? 'roar' : 'ui');
       break;
     case 'buyPotion':
-      if (S.coins >= POTION_PRICE) { S.coins -= POTION_PRICE; S.potions++; Snd.play('buy'); saveGame(); }
+      if (S.coins >= potionPrice()) { S.coins -= potionPrice(); addPotions(1); Snd.play('buy'); saveGame(); }
       break;
     case 'buyChest': {
       const cost = chestCost();
@@ -575,22 +572,9 @@ document.addEventListener('click', e => {
       }
       break;
     }
-    case 'chestEquip': { const it = Game.chest && Game.chest.item; if (it) { equipItem(it.id); Snd.play('pickup'); toast(`${ico(itemIcon(it))} Equipado: <b style="color:${RARITIES[it.rarity].color}">${itemDisplayName(it)}</b>`, RARITIES[it.rarity].color); } Game.chest = null; openPanel('shop'); return; }
-    case 'chestBack': Game.chest = null; openPanel('shop'); return;
+    case 'chestEquip': { const it = Game.chest && Game.chest.item; if (it) { equipItem(it.id); Snd.play('pickup'); toast(`${ico(itemIcon(it))} Equipado: <b style="color:${RARITIES[it.rarity].color}">${itemDisplayName(it)}</b>`, RARITIES[it.rarity].color); } Game.chest = null; openPanel(Game.chestFrom || 'shop'); Game.chestFrom = null; return; }
+    case 'chestBack': Game.chest = null; openPanel(Game.chestFrom || 'shop'); Game.chestFrom = null; return;
     case 'chestSkip': revealChest(); return;
-    case 'upWeapon': case 'upArmor': case 'upRing': {
-      const slot = { upWeapon: 'arma', upArmor: 'armadura', upRing: 'anel' }[t.dataset.action];
-      const it = S.equip[slot];
-      if (it && S.coins >= upgradeCost(it) && it.plus < 10) {
-        const cost = upgradeCost(it);
-        keepHpRatio(() => { S.coins -= cost; it.plus++; });
-        S.stats.maxPlus = Math.max(S.stats.maxPlus, it.plus);
-        Snd.play('buy');
-        toast(`${ico('hammer')} ${itemDisplayName(it)}!`, '#ffd84a');
-        saveGame();
-      }
-      break;
-    }
     case 'takeAll': {
       let n = 0;
       while (S.stash.length && S.inventory.length < INVENTORY_SIZE) { S.inventory.push(S.stash.shift()); n++; }
@@ -662,18 +646,22 @@ function updateDomHud() {
   const tt = S.talentPoints > 0 ? S.talentPoints : '';
   if (tb.textContent !== String(tt)) { tb.textContent = tt; tb.style.display = tt ? 'inline-block' : 'none'; }
   const pc = $('#potion-count');
-  if (pc.textContent !== String(S.potions)) pc.textContent = S.potions;
+  const pt = P.potionCd > 0 ? `${S.potions} · ${Math.ceil(P.potionCd)}s` : String(S.potions);
+  if (pc.textContent !== pt) pc.textContent = pt;
+  // Chama atenção quando a vida está baixa e dá para beber
+  $('#btn-potion').classList.toggle('need', Game.state === 'playing' && P.hp > 0 && P.hp < P.st.maxHp * 0.4 && S.potions > 0 && !(P.potionCd > 0));
 
   if (!Input.isTouch) return;
   const box = $('#skill-buttons');
-  const unlocked = SKILLS.map((sk, i) => ({ sk, i })).filter(o => skillUnlocked(o.sk));
-  const key = unlocked.map(o => o.i).join(',');
+  const inUse = equippedSkills();
+  const unlocked = inUse.map((sk, i) => ({ sk, i })).filter(o => o.sk);
+  const key = unlocked.map(o => o.i + o.sk.id).join(',');
   if (key !== skillBtnKey) {
     skillBtnKey = key;
     box.innerHTML = unlocked.map(o => `<button data-skill="${o.i}" title="${o.sk.name}"><span class="cd"></span>${ico(o.sk.icon)}</button>`).join('');
   }
   for (const btn of box.children) {
-    const sk = SKILLS[+btn.dataset.skill];
+    const sk = inUse[+btn.dataset.skill];
     const left = P.skillCd[sk.id] || 0;
     const pct = Math.round(left / skillCooldown(sk) * 100);
     if (btn.dataset.pct !== String(pct)) {

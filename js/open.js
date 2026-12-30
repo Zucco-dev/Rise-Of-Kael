@@ -46,7 +46,7 @@ const OPEN = {
       { id: 'cemiterio', name: 'Cemitério Esquecido', x: 1520, y: 470, r: 210, icon: 'grave', chest: [0, -110],
         camp: [{ t: 'esqueleto', n: 5, mult: WEAK }] },
       { id: 'cabana', name: 'Cabana Abandonada', x: 960, y: 2330, r: 190, icon: 'book', chest: [130, 40] },
-      { id: 'lago', name: 'Lago Espelhado', x: 1650, y: 1960, r: 330, icon: 'eye' },
+      { id: 'lago', mark: true, name: 'Lago Espelhado', x: 1650, y: 1960, r: 330, icon: 'eye' },
       { id: 'cogumelos', name: 'Clareira dos Cogumelos', x: 2400, y: 2320, r: 210, icon: 'burst', chest: [0, -60],
         camp: [{ t: 'cogumelo', n: 6 }, { t: 'gemeo', n: 2 }] },
       { id: 'torre', name: 'Torre em Ruínas', x: 2480, y: 500, r: 210, icon: 'flag', chest: [0, -70],
@@ -92,13 +92,14 @@ function buildOpen(w) {
   const D = OPEN[w.id], Z = w.Z;
   const portal = { x: 90, y: w.h / 2, r: 34, to: 0, label: 'Voltar à Vila' };
   w.portals.push(portal);
-  w.reserved = (x, y) => roadDist(D, x, y) < 62 || D.fires.some(f => Math.hypot(f.x - x, f.y - y) < 130) ||
-    D.places.some(p => p.id !== 'lago' && Math.hypot(p.x - x, p.y - y) < p.r + 20);
+  w.reserved = (x, y) => roadDist(D, x, y) < 62 || D.fires.some(f => Math.hypot(f.x - x, f.y - y) < 130) || Math.hypot(SEALS[w.id].door.x - x, SEALS[w.id].door.y + 15 - y) < 95 ||
+    D.places.some(p => !p.mark && Math.hypot(p.x - x, p.y - y) < p.r + 20);
+  if (w.id !== 1) buildLandWood(w, D, portal);
   // Bosques: as árvores se juntam em grupos, deixando clareiras entre eles
   const groves = [];
-  for (let i = 0; i < 46; i++) groves.push({ x: rand(80, w.w - 80), y: rand(90, w.h - 60), r: rand(130, 300) });
+  for (let i = 0; w.id === 1 && i < 46; i++) groves.push({ x: rand(80, w.w - 80), y: rand(90, w.h - 60), r: rand(130, 300) });
   let tries = 0;
-  while (w.obstacles.length < 340 && tries++ < 9000) {
+  while (w.id === 1 && w.obstacles.length < 340 && tries++ < 9000) {
     let x, y;
     if (Math.random() < 0.78) { const g = pick(groves), a = rand(0, TAU), d = Math.sqrt(Math.random()) * g.r; x = g.x + Math.cos(a) * d; y = g.y + Math.sin(a) * d; }
     else { x = rand(60, w.w - 60); y = rand(90, w.h - 40); }
@@ -109,10 +110,11 @@ function buildOpen(w) {
   w.landmarkAt = D.lake;
   decorateZone(w, portal);
   for (let i = 0; i < 70; i++) w.obstacles.push({ type: 'bones', x: rand(40, w.w - 40), y: rand(40, w.h - 40), noCollide: true, rot: rand(0, TAU) });
-  addGround(w, 1500);
+  addGround(w, w.id === 1 ? 1500 : 500);
   // Objetos de cada lugar
   const add = (type, x, y, r, extra) => w.obstacles.push({ type, x, y, r, size: 1, rot: rand(0, TAU), ...extra });
   const P0 = id => D.places.find(p => p.id === id);
+  if (w.id !== 1) { buildLand(w, D, add); placeSeal(w); return; }
   let p = P0('lobos');
   for (let i = 0; i < 9; i++) { const a = Math.PI * (0.95 + i / 8 * 1.1); add('boulders', p.x + Math.cos(a) * 170, p.y + Math.sin(a) * 135, 22, { size: rand(1, 1.5) }); }
   for (let i = 0; i < 5; i++) add('bonepile', p.x + rand(-110, 110), p.y + rand(-40, 90), 10, { noCollide: true, deco: true });
@@ -138,28 +140,30 @@ function buildOpen(w) {
   const L = D.lair;
   for (let i = 0; i < 14; i++) { const a = i / 14 * TAU; if (Math.abs(Math.atan2(Math.sin(a - Math.PI), Math.cos(a - Math.PI))) < 0.45) continue; const x = L.x + Math.cos(a) * (L.r + 15), y = L.y + Math.sin(a) * (L.r * 0.85); if (x < w.w - 40) add(i % 2 ? 'stump' : 'boulders', x, y, 18, { size: 1.3 }); }
   for (const f of D.fires) w.obstacles.push({ type: 'campfire', x: f.x, y: f.y, r: 14, fire: f, lowBlock: true });
+  placeSeal(w);
 }
 
 // Estradas de terra, chão de cada lugar e o pântano do covil
 function paintOpen(g, w) {
   const D = OPEN[w.id];
   g.lineCap = 'round'; g.lineJoin = 'round';
-  for (const [color, wd] of [['rgba(50,38,26,0.55)', 84], ['rgba(84,64,42,0.6)', 62], ['rgba(104,80,54,0.35)', 34]]) {
+  const RC = D.road || ['rgba(50,38,26,0.55)', 'rgba(84,64,42,0.6)', 'rgba(104,80,54,0.35)'], MC = D.mud || ['rgba(30,44,20,0.9)', '#26381c', 'rgba(80,150,50,0.4)', 'rgba(170,230,90,0.25)'];
+  for (const [color, wd] of [[RC[0], 84], [RC[1], 62], [RC[2], 34]]) {
     g.strokeStyle = color; g.lineWidth = wd;
     for (const r of D.roads) { g.beginPath(); r.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke(); }
   }
   const blob = (x, y, r, c) => { g.fillStyle = c; g.beginPath(); for (let k = 0; k <= 18; k++) { const a = k / 18 * TAU, q = r * (0.9 + 0.12 * Math.sin(k * 2.3 + x)); g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q * 0.8); } g.fill(); };
   for (const p of D.places) {
-    if (p.id === 'lago' || p.id === 'covil') continue;
-    const c = { lobos: 'rgba(48,40,32,0.7)', cemiterio: 'rgba(38,40,44,0.75)', cabana: 'rgba(70,54,36,0.6)', cogumelos: 'rgba(60,34,58,0.5)', torre: 'rgba(58,56,60,0.65)', arvore: 'rgba(60,96,44,0.55)', cripta: 'rgba(44,42,54,0.8)' }[p.id];
+    if (p.mark || p.id === 'covil') continue;
+    const c = p.tint || { lobos: 'rgba(48,40,32,0.7)', cemiterio: 'rgba(38,40,44,0.75)', cabana: 'rgba(70,54,36,0.6)', cogumelos: 'rgba(60,34,58,0.5)', torre: 'rgba(58,56,60,0.65)', arvore: 'rgba(60,96,44,0.55)', cripta: 'rgba(44,42,54,0.8)' }[p.id];
     blob(p.x, p.y, p.r, c); blob(p.x, p.y, p.r * 0.75, c);
   }
   const L = D.lair;
-  blob(L.x, L.y, L.r + 30, 'rgba(30,44,20,0.9)'); blob(L.x, L.y, L.r, '#26381c');
+  blob(L.x, L.y, L.r + 30, MC[0]); blob(L.x, L.y, L.r, MC[1]);
   for (let i = 0; i < 26; i++) {
     const a = rand(0, TAU), d = Math.sqrt(Math.random()) * L.r * 0.9, x = L.x + Math.cos(a) * d, y = L.y + Math.sin(a) * d * 0.8, r = rand(14, 46);
-    g.fillStyle = 'rgba(80,150,50,0.4)'; g.beginPath(); g.ellipse(x, y, r, r * 0.5, 0, 0, TAU); g.fill();
-    g.fillStyle = 'rgba(170,230,90,0.25)'; g.beginPath(); g.ellipse(x - r * 0.2, y - r * 0.12, r * 0.45, r * 0.18, 0, 0, TAU); g.fill();
+    g.fillStyle = MC[2]; g.beginPath(); g.ellipse(x, y, r, r * 0.5, 0, 0, TAU); g.fill();
+    g.fillStyle = MC[3]; g.beginPath(); g.ellipse(x - r * 0.2, y - r * 0.12, r * 0.45, r * 0.18, 0, 0, TAU); g.fill();
   }
 }
 
@@ -183,11 +187,13 @@ function makeMini(w) {
 function setupOpen() {
   const D = openData();
   world.camps = {}; world.marker = null; world.spots = world.spots || []; world.roamT = 1; world.fogSaveT = 4;
-  world.wasNight = nightAmount() > 0.6;
+  world.wasNight = nightHere();
   if (!D) return;
   loadFog();
   for (const p of D.places) if (p.camp) world.camps[p.id] = { p, spawned: false, cleared: false, list: [] };
   for (const f of D.fires) world.spots.push(fireSpot(f));
+  setupSeal();
+  if (world.id !== 1) { setupLand(D); return; }
   const pl = id => D.places.find(p => p.id === id);
   const a = pl('arvore');
   world.spots.push({ x: a.x, y: a.y + 40, r: 80, label: () => S.places['1:semente'] ? 'Descansar a mão no tronco' : 'Tocar a Árvore Anciã', act: touchElder });
@@ -276,7 +282,7 @@ function fireRest() {
   if (fireBusy()) return;
   closePanel();
   fadeDo(() => {
-    P.hp = P.st.maxHp; P.skillCd = {}; S.potions = Math.max(2, S.potions);
+    P.hp = P.st.maxHp; P.skillCd = {}; S.potions = Math.max(2, S.potions); refillBelt(); P.potionCd = 0;
     refillZone();
     addText(P.x, P.y - 46, 'Descansado', '#ffd88a', 18);
     Snd.play('heal');
@@ -309,11 +315,12 @@ function respawnPoint() {
 }
 
 // ---------- Rotina da zona aberta ----------
+function nightHere() { return !world.Z.noSky && nightAmount() > 0.6; }   // na caverna não há noite
 function openMult(x) {
-  const k = 1 + 0.7 * clamp(x / world.w, 0, 1), n = nightAmount() > 0.6, m = world.mult;
+  const k = 1 + 0.7 * clamp(x / world.w, 0, 1), n = nightHere(), m = world.mult;
   return { hp: m.hp * k, dmg: m.dmg * (1 + (k - 1) * 0.5) * (n ? NIGHT_BONUS.dmg : 1), reward: m.reward * k * (n ? NIGHT_BONUS.reward : 1) };
 }
-function eliteChance() { return ELITE_CHANCE * (world.Z.open && nightAmount() > 0.6 ? NIGHT_BONUS.elite : 1); }
+function eliteChance() { return ELITE_CHANCE * (world.Z.open && nightHere() ? NIGHT_BONUS.elite : 1) * (hasRule('elites') ? 3 : 1); }
 // Lugares onde inimigos soltos não nascem: perto do fogo, dos acampamentos e do covil
 function openBlocked(x, y) {
   const D = openData();
@@ -342,11 +349,11 @@ function updateOpen(dt, wdt) {
     saveGame();
   }
   // Noite
-  const night = nightAmount() > 0.6;
+  const night = nightHere();
   if (night !== world.wasNight) {
     world.wasNight = night;
     if (night) { showBanner('A noite caiu', 'Inimigos mais fortes, recompensas melhores'); Snd.play('roar'); }
-    else toast(`${ico('sparkle')} O sol voltou a tocar a floresta.`, '#ffd88a');
+    else toast(`${ico('sparkle')} O sol voltou.`, '#ffd88a');
   }
   updateCamps(wdt, D);
   updateLair(D);
@@ -427,7 +434,7 @@ function updateLair(D) {
     if (d > 860) {
       // Fugiu: o chefe volta a dormir com a vida cheia
       world.boss = null; world.bossSpawned = false; world.phase2 = null;
-      world.projectiles.length = 0; world.telegraphs.length = 0; world.bombs.length = 0;
+      world.projectiles.length = 0; world.telegraphs.length = 0; world.bombs.length = 0; world.strikes.length = 0;
       Snd.setBoss(false);
       toast(`${ico('crown')} O chefe voltou para o covil.`, '#aaa');
     }
@@ -436,7 +443,7 @@ function updateLair(D) {
   if (d > 210 || world.bossSpawned) { if (d > 420) world.lairMsg = false; return; }
   const wait = lairWait();
   if (wait <= 0) { world.enemies = world.enemies.filter(e => e.camp || e.named); spawnBoss({ x: L.x + 60, y: L.y - 60 }); return; }
-  if (!world.lairMsg) { world.lairMsg = true; toast(`O covil está vazio. Algo volta a borbulhar em ${Math.ceil(wait / 60)} min.`, '#9adf6a'); }
+  if (!world.lairMsg) { world.lairMsg = true; toast(`O covil está vazio. Algo volta a se mexer em ${Math.ceil(wait / 60)} min.`, '#9adf6a'); }
 }
 function lairBossKilled() {
   if (world.Z.open) (S.lairs = S.lairs || {})[world.id] = (S.playTime || 0) + LAIR_COOLDOWN;
@@ -557,10 +564,17 @@ const CRIPTA = [
   '########...########', '########...########', '######.......######', '######.......######', '######.......######', '######.......######', '###################',
 ];
 const CELL = 100;
+const CRIPTA_DG = {
+  grid: CRIPTA, name: 'Cripta das Raízes', start: 'slime', floor: '#2e2a3a', wall: '#46405a', moss: 'rgba(70,110,50,0.22)',
+  rooms: ['Câmara do Limo', 'Câmara dos Ossos', 'Coração das Raízes'],
+  foes: [[['slime', 4], ['gemeo', 2], ['cogumelo', 2]], [['lobo', 3], ['esqueleto', 4, WEAK]], [['guardiaoRaiz', 1]]],
+  wake: 'O Guardião das Raízes despertou', out: 'Sair da cripta', arrive: { x: 3300, y: 690 },
+};
 function buildCripta(w) {
-  w.grid = CRIPTA;
+  const G = w.dg = w.Z.dg || CRIPTA_DG;
+  w.grid = G.grid;
   // Paredes: cada sequência de # numa linha vira um bloco só
-  CRIPTA.forEach((row, y) => {
+  w.grid.forEach((row, y) => {
     for (let x = 0; x < row.length; x++) {
       if (row[x] !== '#') continue;
       let n = 1; while (row[x + n] === '#') n++;
@@ -571,14 +585,14 @@ function buildCripta(w) {
   const add = (type, x, y, r, extra) => w.obstacles.push({ type, x, y, r, size: 1, rot: rand(0, TAU), ...extra });
   for (const [x, y] of [[640, 1730], [1260, 1730], [540, 130], [1360, 130], [130, 930], [1770, 930], [740, 930], [1160, 930]]) add('brazier', x, y, 14);
   for (const [x, y] of [[160, 1440], [440, 940], [1460, 1440], [1740, 1440]]) add('tomb', x, y, 11, { v: 1 });
-  for (let i = 0; i < 14; i++) { const x = rand(100, 1800), y = rand(120, 2050); if (CRIPTA[y / CELL | 0][x / CELL | 0] === '.') add(pick(['rubble', 'bonepile']), x, y, 10, { noCollide: true, deco: true }); }
+  for (let i = 0; i < 14; i++) { const x = rand(100, 1800), y = rand(120, 2050); if (w.grid[y / CELL | 0][x / CELL | 0] === '.') add(pick(['rubble', 'bonepile']), x, y, 10, { noCollide: true, deco: true }); }
   const gate = (x, y, ww, h) => ({ shape: 'rect', type: 'gate', x, y, w: ww, h });
   w.gate = gate(800, 800, 300, 34);
   w.obstacles.push(w.gate);
   w.rooms = [
-    { id: 1, name: 'Câmara do Limo', in: p => p.x < 430 && p.y > 900 && p.y < 1500, door: gate(520, 1100, 34, 200), cx: 280, cy: 1200, rx: 130, ry: 230, foes: [['slime', 4], ['gemeo', 2], ['cogumelo', 2]] },
-    { id: 2, name: 'Câmara dos Ossos', in: p => p.x > 1470 && p.y > 900 && p.y < 1500, door: gate(1346, 1100, 34, 200), cx: 1620, cy: 1200, rx: 130, ry: 230, foes: [['lobo', 3], ['esqueleto', 4, WEAK]] },
-    { id: 3, name: 'Coração das Raízes', in: p => p.y < 590, door: gate(800, 706, 300, 34), cx: 950, cy: 330, rx: 40, ry: 20, foes: [['guardiaoRaiz', 1]], boss: true },
+    { id: 1, name: G.rooms[0], in: p => p.x < 430 && p.y > 900 && p.y < 1500, door: gate(520, 1100, 34, 200), cx: 280, cy: 1200, rx: 130, ry: 230, foes: G.foes[0] },
+    { id: 2, name: G.rooms[1], in: p => p.x > 1470 && p.y > 900 && p.y < 1500, door: gate(1346, 1100, 34, 200), cx: 1620, cy: 1200, rx: 130, ry: 230, foes: G.foes[1] },
+    { id: 3, name: G.rooms[2], in: p => p.y < 590, door: gate(800, 706, 300, 34), cx: 950, cy: 330, rx: 40, ry: 20, foes: G.foes[2], boss: true },
   ];
   for (const r of w.rooms) r.state = 'idle';
   // Espinhos no corredor e no salão do meio, cada um no seu ritmo
@@ -587,21 +601,21 @@ function buildCripta(w) {
     { x: 720, y: 1370, w: 160, h: 90, o: 0.6 }, { x: 1020, y: 1370, w: 160, h: 90, o: 1.8 },
     { x: 720, y: 960, w: 160, h: 90, o: 1.8 }, { x: 1020, y: 960, w: 160, h: 90, o: 0.6 },
   ];
-  w.portals.push({ x: 950, y: 2050, r: 30, to: 1, kind: 'exit', label: 'Sair da cripta', arrive: { x: 3300, y: 690 } });
+  w.portals.push({ x: 950, y: 2050, r: 30, to: w.Z.parent, kind: 'exit', label: G.out, arrive: G.arrive });
 }
 function paintDungeon(g, w) {
   for (let y = 0; y < w.grid.length; y++) for (let x = 0; x < w.grid[y].length; x++) {
     const px = x * CELL, py = y * CELL;
     if (w.grid[y][x] === '.') {
       for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) {
-        g.fillStyle = shade('#2e2a3a', rand(-0.22, 0.08)); g.fillRect(px + i * 50 + 1, py + j * 50 + 1, 48, 48);
+        g.fillStyle = shade(w.dg.floor, rand(-0.22, 0.08)); g.fillRect(px + i * 50 + 1, py + j * 50 + 1, 48, 48);
         g.fillStyle = 'rgba(255,255,255,0.035)'; g.fillRect(px + i * 50 + 1, py + j * 50 + 1, 48, 3);
       }
-      if (Math.random() < 0.35) { g.fillStyle = 'rgba(70,110,50,0.22)'; g.beginPath(); g.ellipse(px + rand(10, 90), py + rand(10, 90), rand(12, 34), rand(8, 20), 0, 0, TAU); g.fill(); }
+      if (Math.random() < 0.35) { g.fillStyle = w.dg.moss; g.beginPath(); g.ellipse(px + rand(10, 90), py + rand(10, 90), rand(12, 34), rand(8, 20), 0, 0, TAU); g.fill(); }
     } else if (w.grid[y + 1] && w.grid[y + 1][x] === '.') {
       // Face da parede virada para a sala
       g.fillStyle = '#1c1826'; g.fillRect(px, py + 34, CELL, 66);
-      for (let r = 0; r < 4; r++) for (let c = -1; c < 4; c++) { g.fillStyle = shade('#46405a', rand(-0.2, 0.06)); const bx = Math.max(px, px + c * 34 + (r % 2) * 17), bw = Math.min(px + CELL, px + c * 34 + (r % 2) * 17 + 32) - bx; if (bw > 0) g.fillRect(bx, py + 36 + r * 16, bw, 14); }
+      for (let r = 0; r < 4; r++) for (let c = -1; c < 4; c++) { g.fillStyle = shade(w.dg.wall, rand(-0.2, 0.06)); const bx = Math.max(px, px + c * 34 + (r % 2) * 17), bw = Math.min(px + CELL, px + c * 34 + (r % 2) * 17 + 32) - bx; if (bw > 0) g.fillRect(bx, py + 36 + r * 16, bw, 14); }
       g.fillStyle = 'rgba(0,0,0,0.45)'; g.fillRect(px, py + 92, CELL, 8);
       g.strokeStyle = '#3a2c1a'; g.lineWidth = 5; g.lineCap = 'round';
       if (Math.random() < 0.6) { const rx = px + rand(15, 85); g.beginPath(); g.moveTo(rx, py + 34); g.bezierCurveTo(rx + 14, py + 60, rx - 16, py + 80, rx + rand(-20, 20), py + rand(100, 150)); g.stroke(); }
@@ -612,8 +626,8 @@ function spikePhase(t) { const k = (Game.trapT + t.o) % 2.4; return k > 1.6 ? 'u
 function updateDungeon(dt, wdt) {
   const w = world;
   Game.trapT = (Game.trapT || 0) + wdt;
-  for (const t of w.traps) if (spikePhase(t) === 'up' && P.x > t.x - 4 && P.x < t.x + t.w + 4 && P.y + 8 > t.y && P.y + 8 < t.y + t.h) hurtPlayer(14 * w.mult.dmg, { x: P.x - P.face.x * 10, y: P.y - P.face.y * 10 });
-  if (!w.started) { w.started = true; for (let i = 0; i < 3; i++) w.enemies.push(makeEnemy('slime', 780 + i * 170, 1770, false)); }
+  for (const t of w.traps) if (spikePhase(t) === 'up' && P.x > t.x - 4 && P.x < t.x + t.w + 4 && P.y + 8 > t.y && P.y + 8 < t.y + t.h) hurtPlayer([0, 14, 28, 42, 56][w.Z.tier] * w.mult.dmg, { x: P.x - P.face.x * 10, y: P.y - P.face.y * 10 });
+  if (!w.started) { w.started = true; for (let i = 0; i < 3; i++) w.enemies.push(makeEnemy(w.dg.start, 780 + i * 170, 1770, false)); }
   for (const r of w.rooms) {
     if (r.state === 'idle' && r.in(P)) {
       r.state = 'active';
@@ -624,7 +638,7 @@ function updateDungeon(dt, wdt) {
         if (r.boss) { e.guardian = true; e.rootT = 2.5; }
         w.enemies.push(e); burst(e.x, e.y, '#b8ff5a', 10, 140, true);
       }
-      showBanner(r.name, r.boss ? 'O Guardião das Raízes despertou' : 'A porta se fechou atrás de você');
+      showBanner(r.name, r.boss ? w.dg.wake : 'A porta se fechou atrás de você');
       if (r.boss) { Snd.play('roar'); Snd.setBoss(true); }
     }
     if (r.state !== 'active') continue;
@@ -634,11 +648,11 @@ function updateDungeon(dt, wdt) {
     Snd.play('quest');
     if (r.boss) {
       Snd.setBoss(false);
-      const first = !S.places['cripta:bau'];
-      S.places['cripta:bau'] = true;
+      const first = !S.places[`${w.id}:bau`];
+      S.places[`${w.id}:bau`] = true;
       openWorldChest(950, 330, first ? 2 : 1, first ? 5 : 1);
-      if (first) giveSeed('Cripta das Raízes vencida!'); else showBanner('Cripta vencida!', 'As raízes recuam de novo');
-      w.portals.push({ x: 950, y: 180, r: 30, to: 1, kind: 'exit', label: 'Voltar à floresta', arrive: { x: 3300, y: 690 } });
+      if (first) giveSeed(`${w.dg.name}: vencida!`); else showBanner(`${w.dg.name}: vencida!`, 'O silêncio volta por um tempo');
+      w.portals.push({ x: 950, y: 180, r: 30, to: w.Z.parent, kind: 'exit', label: `Voltar: ${ZONES[w.Z.parent].name}`, arrive: w.dg.arrive });
     } else if (w.rooms[0].state === 'done' && w.rooms[1].state === 'done') {
       w.obstacles = w.obstacles.filter(o => o !== w.gate);
       showBanner('O portão se abriu', 'Algo se mexe ao norte');
@@ -674,9 +688,9 @@ function drawOpenGround() {
   if (D && !world.boss) {
     // Bolhas no pântano do covil
     const L = D.lair;
-    for (let i = 0; i < 7; i++) { const k = (Game.time * 0.4 + i / 7) % 1; ctx.globalAlpha = 1 - k; ctx.fillStyle = '#9adf5a'; circle(L.x + Math.sin(i * 4.1) * L.r * 0.7, L.y + Math.cos(i * 2.7) * L.r * 0.5, 3 + k * 8); }
+    for (let i = 0; i < 7; i++) { const k = (Game.time * 0.4 + i / 7) % 1; ctx.globalAlpha = 1 - k; ctx.fillStyle = D.glow || '#9adf5a'; circle(L.x + Math.sin(i * 4.1) * L.r * 0.7, L.y + Math.cos(i * 2.7) * L.r * 0.5, 3 + k * 8); }
     ctx.globalAlpha = 1;
-    addGlow(L.x, L.y, 260, '#7adf3a', lairWait() > 0 ? 0.08 : 0.22);
+    addGlow(L.x, L.y, 260, D.glow || '#7adf3a', lairWait() > 0 ? 0.08 : 0.22);
   }
 }
 function drawOpenList(list) {
@@ -689,6 +703,7 @@ function drawOpenList(list) {
       list.push({ y, f: () => { drawChestSprite(x, y, 0, shut); if (!shut) addGlow(x, y - 14, 40, '#ffd84a', 0.4 + Math.sin(Game.time * 4) * 0.12); } });
     }
   }
+  for (const s of world.spots || []) if (s.sparkle) list.push({ y: s.y, f: () => { addGlow(s.x, s.y - 8, 26, '#ffd84a', 0.35 + Math.sin(Game.time * 4) * 0.2); drawIco('sparkle', s.x, s.y - 10, 14, '#ffe8a0'); } });
   for (const s of world.spots || []) if (s.sign) list.push({ y: s.y, f: () => {
     shadow(s.x, s.y + 3, 14, 4); R(s.x - 3, s.y - 34, 6, 38, 1, '#3a2616', 1.2);
     Poly([s.x - 24, s.y - 44, s.x + 18, s.y - 44, s.x + 28, s.y - 35, s.x + 18, s.y - 26, s.x - 24, s.y - 26], '#6a4a2a', 1.5);

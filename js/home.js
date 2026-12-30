@@ -41,6 +41,9 @@ function buildCasa(w) {
     { x: 530, y: 330, r: 84, label: () => 'Melhorar a casa', act: go('home') },
   ];
   w.obstacles.push({ type: 'homeChest', x: 222, y: 140, r: 18 });
+  if (S.house.deco.estatua) w.obstacles.push({ type: 'decoEstatua', x: 640, y: 210, r: 18 });
+  if (S.house.deco.cristal) w.obstacles.push({ type: 'decoCristal', x: 640, y: 460, r: 15 });
+  if (S.house.deco.estandarte) w.obstacles.push({ type: 'decoEstandarte', x: 210, y: 440, r: 8 });
   if (homeHas('horta')) w.spots.push({ x: 150, y: 165, r: 46, label: () => gardenReady() ? `Colher ${gardenReady()} ${gardenReady() > 1 ? 'poções' : 'poção'}` : 'Olhar a horta', act: harvest });
 }
 function paintCasa(g, w) {
@@ -74,7 +77,7 @@ function viewBed() {
     <p>Agora: <b>${timeOfDayLabel()}</b></p><p class="muted">${bonus}</p>
     <div class="row"><button class="btn primary" data-action="sleepDay">${ico('sparkle')} Dormir até o amanhecer</button>
     <button class="btn" data-action="sleepNight">${ico('moon')} Dormir até a noite</button></div>
-    <p class="muted small">De noite a floresta fica mais perigosa: mais elites e inimigos mais fortes, com 40% a mais de recompensa.</p>`;
+    <p class="muted small">De noite as terras abertas ficam mais perigosas: mais elites e inimigos mais fortes, com 40% a mais de recompensa.</p>`;
 }
 function sleep(target) {
   closePanel();
@@ -94,7 +97,7 @@ function gardenReady() { return Math.min(3, Math.floor((S.playTime - (S.house.ga
 function harvest() {
   const n = gardenReady();
   if (!n) { toast(`As ervas ainda estão crescendo. Falta ${Math.ceil((GARDEN_TIME - (S.playTime - S.house.garden)) / 60)} min.`, '#9adf6a'); return; }
-  S.house.garden = S.playTime; S.potions += n;
+  S.house.garden = S.playTime; addPotions(n);
   addText(P.x, P.y - 46, `+${n} ${n > 1 ? 'poções' : 'poção'}`, '#6aff8a', 18);
   Snd.play('pickup'); saveGame();
 }
@@ -206,7 +209,7 @@ Object.assign(PROPS, {
 function drawHomeWall() {
   if (world.id !== 'casa') return;
   Object.keys(BOSSES).forEach((id, i) => {
-    const x = 0, y = 0, D = BOSSES[id], won = S.bosses[id], wx = 434 + i * 51, wy = 28;
+    const x = 0, y = 0, D = BOSSES[id], won = S.bosses[id] || S.bestiary[id], wx = 434 + i * 51, wy = 28;
     ctx.save(); ctx.translate(wx, wy); ctx.scale(0.84, 0.84);
     R(x, y, 58, 70, 4, '#4a2e1a', 2); R(x + 4, y + 4, 50, 54, 3, '#2a1a10', 1);
     if (won) {

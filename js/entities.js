@@ -20,7 +20,7 @@ const P = {
 };
 
 function recalcPlayer() {
-  P.st = calcStats();
+  P.st = extraStats(calcStats());
   P.hp = Math.min(P.hp, P.st.maxHp);
 }
 
@@ -28,7 +28,8 @@ function allTargets() { return world.boss ? [...world.enemies, world.boss] : wor
 
 function tryAttack(aimX, aimY) {
   if (Game.state !== 'playing' || Game.panel || P.dashT > 0) return;
-  if (P.dodgeT > 0) { Game.attackBuffer = 0.25; Game.bufferAim = aimX !== undefined ? { x: aimX, y: aimY } : null; return; }   // sai logo depois da esquiva
+  const ghost = P.dodgeT > 0 && wieldType() === 'Lâmina' && P.atkCd <= 0;   // a Lâmina corta no meio da esquiva
+  if (P.dodgeT > 0 && !ghost) { Game.attackBuffer = 0.25; Game.bufferAim = aimX !== undefined ? { x: aimX, y: aimY } : null; return; }   // sai logo depois da esquiva
   if (P.atkCd > 0) { Game.attackBuffer = 0.15; Game.bufferAim = aimX !== undefined ? { x: aimX, y: aimY } : null; return; }
   let ang;
   if (aimX !== undefined) {
@@ -48,8 +49,8 @@ function tryAttack(aimX, aimY) {
   P.atk = {
     dur: (fin ? FINISHER.duration : ATK.duration) * Math.sqrt(wt.cd),
     range: ATK.range * rangeMul * (fin ? FINISHER.range : 1),
-    arc: (fin ? FINISHER.arc : ATK.arc) * wt.arc,
-    mult: (fin ? FINISHER.mult * (1 + P.st.finisher) : 1) * (counter ? PERFECT.mult : 1), kb: (fin ? FINISHER.kb : 1) * wt.kb, fin, counter,
+    arc: fin && wieldType() === 'Montante' ? TAU : (fin ? FINISHER.arc : ATK.arc) * wt.arc,
+    mult: (fin ? FINISHER.mult * (1 + P.st.finisher) : 1) * (counter ? PERFECT.mult : 1) * (ghost ? 1.3 : 1), kb: (fin ? FINISHER.kb : 1) * wt.kb, fin, counter,
   };
   P.tutAttacks++;
   P.atkAngle = ang;
@@ -57,7 +58,7 @@ function tryAttack(aimX, aimY) {
   P.atkCd = P.st.cooldown * (fin ? FINISHER.cd : 1);
   P.comboT = P.atkCd + 0.5;
   P.combo = step % 2;
-  P.hitSet = new Set();
+  P.hitSet = new Set(); P.finHit = false;
   // Pequeno avanço no golpe
   const lunge = counter ? 420 : fin ? 160 : 90;
   P.kbx += Math.cos(ang) * lunge; P.kby += Math.sin(ang) * lunge;
@@ -154,13 +155,12 @@ const SKILL_FX = {
 };
 
 function useSkill(i) {
-  const sk = SKILLS[i];
-  if (!sk || Game.state !== 'playing' || Game.panel) return;
-  if (!skillUnlocked(sk)) {
-    const next = nextSlotLevel();
-    toast(skillsLearned() < skillSlotsOpen()
-      ? `${ico('rune')} Você ainda não aprendeu <b>${sk.name}</b>. Junte ${SKILL_FRAGMENT_COST[0]} Fragmentos de Técnica e aprenda nos Talentos (T).`
-      : `${ico('lock')} ${sk.name}: o próximo espaço de habilidade abre no nível ${next}.`, '#b46bff');
+  const sk = equippedSkills()[i];
+  if (Game.state !== 'playing' || Game.panel) return;
+  if (!sk) {
+    toast(i < skillSlotsOpen()
+      ? `${ico('rune')} Espaço ${i + 1} vazio. ${skillsLearned() > i ? 'Escolha uma habilidade' : `Junte ${SKILL_FRAGMENT_COST[0]} Fragmentos de Técnica e aprenda uma`} nos Talentos (T).`
+      : `${ico('lock')} Este espaço de habilidade abre no nível ${SKILL_SLOTS[i]}.`, '#b46bff');
     return;
   }
   if ((P.skillCd[sk.id] || 0) > 0 || P.dodgeT > 0 || P.dashT > 0) return;
@@ -249,8 +249,9 @@ function updatePlayer(dt) {
   P.fullMsgT -= dt;
   if (world.Z.safe) P.hp = Math.min(P.st.maxHp, P.hp + P.st.maxHp * 0.25 * dt);
   else {
-    if (P.sinceHurt > 5) P.hp += P.st.maxHp * 0.025 * dt;
-    P.hp = Math.min(P.st.maxHp, P.hp + P.st.regen * dt);
+    // Fora da Floresta a vida volta mais devagar, e nunca no meio da luta com um chefe
+    if (P.sinceHurt > 5 && (world.Z.tier <= 1 || !world.boss)) P.hp += P.st.maxHp * (world.Z.tier <= 1 ? 0.025 : 0.012) * deepHeal() * dt;
+    P.hp = Math.min(P.st.maxHp, P.hp + P.st.regen * deepHeal() * dt);
   }
 
   updateSkills(dt);
@@ -276,6 +277,7 @@ function updatePlayer(dt) {
         P.swing = P.atk.fin ? 'fin' : 'normal'; P.sureCrit = P.atk.counter;
         damageEnemy(e, P.atk.mult, P.atk.kb);
         P.swing = null; P.sureCrit = false;
+        if (P.atk.fin) onFinisherHit(e);
         if (P.atk.fin) shake(0.12, 6);
       }
     }
@@ -285,6 +287,7 @@ function updatePlayer(dt) {
 function hurtPlayer(raw, src) {
   if (P.dodgeT > 0 && P.invuln <= 0 && src && (src.biteHit > 0 || src.mode === 'dash' || src.mode === 'charge')) perfectDodge();
   if (P.invuln > 0 || P.dodgeT > 0 || P.dashT > 0 || Game.state !== 'playing') return;
+  if (wallBlocks()) return;
   if (P.st.powers.has('egide') && Math.random() < 0.15) {
     P.invuln = 0.4;
     addText(P.x, P.y - 34, 'Bloqueado!', '#ffd84a', 16);
@@ -292,7 +295,7 @@ function hurtPlayer(raw, src) {
     Snd.play('shield');
     return;
   }
-  const dmg = Math.max(1, Math.round(raw * rand(0.9, 1.1) * 100 / (100 + P.st.def * 4) * P.st.dmgTaken));
+  const dmg = damageToKael(raw, src);
   if (world.boss) world.boss.touchedKael = true;
   P.hp -= dmg;
   P.invuln = 0.6;
@@ -317,9 +320,10 @@ function hurtPlayer(raw, src) {
 
 function usePotion() {
   if (Game.state !== 'playing') return;
-  if (S.potions <= 0) { toast('Você não tem poções. Compre com o Otto na vila.', '#ff8a8a'); return; }
+  if (S.potions <= 0) { toast(S.potionStash ? `O cinto está vazio. Há ${S.potionStash} poções guardadas: elas voltam na vila ou numa fogueira.` : 'Você não tem poções. Compre com o Otto na vila.', '#ff8a8a'); return; }
   if (P.hp >= P.st.maxHp) { addText(P.x, P.y - 40, 'Vida cheia', '#fff', 14); return; }
-  S.potions--;
+  if (P.potionCd > 0) { addText(P.x, P.y - 40, `Poção em ${Math.ceil(P.potionCd)}s`, '#ffb0b0', 14); return; }
+  S.potions--; P.potionCd = POTION_CD;
   const heal = Math.round(P.st.maxHp * P.st.potionHeal);
   P.hp = Math.min(P.st.maxHp, P.hp + heal);
   addText(P.x, P.y - 40, `+${heal}`, '#6aff8a', 18);
@@ -344,7 +348,9 @@ function die() {
 function respawn() {
   P.hp = P.st.maxHp;
   P.invuln = 1;
+  refillBelt(); P.potionCd = 0; P.leech = 1;
   P.slowmoT = 0; P.counterT = 0;
+  P.clone = null; P.lantern = null;
   P.furyT = 0; P.wave = null; P.dashT = 0; P.spinT = 0; P.spinAgain = 0; P.slowT = 0; P.buff = null;
   recalcPlayer();
   Game.state = 'playing';
@@ -371,6 +377,7 @@ function makeEnemy(type, x, y, elite = false, mult = world.mult || NO_MULT) {
     if (e.mod === 'venenoso') e.poisonCd = 1;
   }
   if (D.ai === 'thief') e.life = THIEF_LIFE;
+  if (hasRule('veloz')) e.speed *= 1.35;
   return e;
 }
 
@@ -487,6 +494,7 @@ function damageEnemy(e, mult = 1, kbMult = 1) {
   if (e.immuneT > 0 || guardBlocks(e)) return;
   const crit = P.sureCrit || Math.random() * 100 < P.st.crit;
   if (P.st.execute && e.hp < e.maxHp * 0.3) mult *= 1 + P.st.execute;
+  mult *= hitBonus(e);
   let dmg = Math.max(1, Math.round(P.st.dmg * rand(0.85, 1.15) * mult));
   if (crit) dmg = Math.round(dmg * 2);
   const dx = e.x - P.x, dy = e.y - P.y, d = Math.hypot(dx, dy) || 1;
@@ -499,7 +507,7 @@ function damageEnemy(e, mult = 1, kbMult = 1) {
   shake(0.08, crit ? 6 : 3);
   Game.hitStop = Math.max(Game.hitStop, crit ? 0.06 : 0.03);
   Snd.play(crit ? 'crit' : 'hit');
-  if (P.st.lifesteal > 0) P.hp = Math.min(P.st.maxHp, P.hp + dmg * P.st.lifesteal / 100);
+  if (P.st.lifesteal > 0) leechHeal(dmg * P.st.lifesteal / 100);
   if (crit && P.st.powers.has('gelo') && !e.isBoss) { e.slowT = 2; burst(e.x, e.y, '#8ad7ff', 8, 120, true); }
   dealDamage(e, dmg, crit);
   if (P.st.powers.has('raio') && Math.random() < 0.15) chainLightning(e, Math.round(dmg * 0.6));
@@ -563,7 +571,7 @@ function killEnemy(e) {
   burst(e.x, e.y, D.pal.eye, 6, 140, true);
   gainXP(Math.round(D.xp * m * xpMult()), e.x, e.y);
   dropCoins(e.x, e.y, randi(D.coins[0], D.coins[1]) * m * goldMult());
-  if (P.st.powers.has('vampiro')) P.hp = Math.min(P.st.maxHp, P.hp + P.st.maxHp * 0.04);
+  if (P.st.powers.has('vampiro')) leechHeal(P.st.maxHp * 0.04);
   if (P.st.powers.has('explosao') && Math.random() < 0.25) {
     burst(e.x, e.y, '#ff9a2e', 24, 280, true);
     Snd.play('explode');
@@ -586,8 +594,10 @@ function killEnemy(e) {
     toast(`${ico('coin')} Você pegou o Gnomo Ladrão!`, '#ffd84a');
     Snd.play('levelup');
   } else if (Math.random() < (e.elite ? 0.5 : 0.06)) dropItem(e.x, e.y, makeItem(world.itemTier, e.elite ? 1 : 0));
-  if (Math.random() < (e.elite ? 0.4 : 0.025)) dropPotion(e.x, e.y);
-  if (e.mod === 'explosivo') {
+  if (Math.random() < (e.elite ? 0.25 : 0.025)) dropPotion(e.x, e.y);
+  if (hasRule('volateis') && !e.mini) dropBomb(e.x, e.y, 70, 0.9, e.dmg * 0.8, '#b46bff');
+  if (e.elite && hasRule('elites') && Math.random() < 0.08) addEssence(1, e.x, e.y);
+  if (e.mod === 'explosivo' && !e.hunt) {
     const r = 95;
     world.telegraphs.push({ kind: 'circle', x: e.x, y: e.y, r, t: 0.9, max: 0.9 });
     world.bombs.push({ x: e.x, y: e.y, r, t: 0.9, dmg: e.dmg * 1.3 });
@@ -604,6 +614,7 @@ function killEnemy(e) {
 }
 
 function killBoss(b) {
+  if (secondGuardian(b)) return;
   const D = b.D, Z = world.Z;
   const first = !S.bosses[b.type] && !Z.endless;
   world.corpses.push({ e: b, t: 1.6, max: 1.6, rot: 1 });
@@ -630,6 +641,7 @@ function killBoss(b) {
   world.projectiles.length = 0;
   world.telegraphs.length = 0;
   world.bombs.length = 0;
+  world.strikes.length = 0;
   // Depois de um tempo o chefe pode ser chamado de novo (para farmar)
   world.kills = 0;
   world.bossSpawned = false;
@@ -637,13 +649,10 @@ function killBoss(b) {
   if (Z.endless) {
     S.abyssBest = Math.max(S.abyssBest, world.floor);
     world.floor++;
-    if ((world.floor - 1) % ABYSS.checkpointEvery === 0 && world.floor > S.abyssCheckpoint) {
-      S.abyssCheckpoint = world.floor;
-      toast(`${ico('flag')} Ponto de retorno: da próxima vez o Abismo começa no andar ${world.floor}.`, '#b46bff');
-    }
     world.mult = zoneMult(world.id, world.floor);
-    P.hp = Math.min(P.st.maxHp, P.hp + P.st.maxHp * 0.3);
-    showBanner(`Andar ${world.floor}`, `Recorde: andar ${S.abyssBest} concluído · os inimigos ficaram mais fortes`);
+    P.hp = Math.min(P.st.maxHp, P.hp + P.st.maxHp * 0.15);
+    showBanner(`Andar ${world.floor}`, rulesText(world.floor) || 'Andar guardado · os inimigos ficaram mais fortes');
+    abyssFloorDone(b);
     saveGame();
     return;
   }
@@ -688,6 +697,8 @@ function updateEnemy(e, dt) {
   if (e.slowT > 0) e.slowT -= dt;
   updateSpecial(e, dt, d, dx, dy);
   if (D.roots && !(e.stunT > 0)) updateRoots(e, dt, d);
+  const trick = e.trick || D.trick;
+  if (trick) TRICKS[trick](e, dt, d);
 
   if (e.stunT > 0) {
     // Atordoado: não anda nem ataca
@@ -909,13 +920,14 @@ function updateEnemy(e, dt) {
 // ---------- Chefões ----------
 function bossStartAttack(b) {
   // Nunca repete o mesmo ataque duas vezes seguidas
-  const options = b.D.attacks.filter(a => a !== b.lastAttack);
+  const options = b.D.attacks.concat(extraAttacks(b)).filter(a => a !== b.lastAttack);
   const atk = pick(options.length ? options : b.D.attacks);
   b.attack = atk;
   b.lastAttack = atk;
   b.mode = 'windup';
   const fast = b.enraged ? 0.75 : 1;
   const dx = P.x - b.x, dy = P.y - b.y, d = Math.hypot(dx, dy) || 1;
+  if (EXTRA_ATK[atk]) { b.modeT = EXTRA_ATK[atk].windup * fast; Snd.play('warn'); }
   if (atk === 'radial') { b.modeT = 0.7 * fast; world.telegraphs.push({ kind: 'ring', x: b.x, y: b.y, r: b.r + 30, t: b.modeT, max: b.modeT, follow: b }); }
   if (atk === 'spiral') { b.modeT = 0.5 * fast; }
   if (atk === 'summon') { b.modeT = 0.6 * fast; }
@@ -933,6 +945,7 @@ function bossStartAttack(b) {
 
 function bossExecute(b) {
   const ph = b.enraged;
+  if (EXTRA_ATK[b.attack]) { EXTRA_ATK[b.attack].go(b); b.mode = 'recover'; b.modeT = 0.8; return; }
   switch (b.attack) {
     case 'radial': {
       const n = ph ? 24 : 16, off = rand(0, TAU);
@@ -1136,7 +1149,7 @@ function collectPickup(p) {
     questEvent('coins', null, p.value);
     return true;
   }
-  if (p.kind === 'potion') { S.potions++; return true; }
+  if (p.kind === 'potion') { addPotions(1); return true; }
   if (p.kind === 'fragment') { S.fragments++; return true; }
   return addToInventory(p.item);
 }
@@ -1169,7 +1182,7 @@ function updatePickups(dt) {
         addText(P.x, P.y - 40, `+1 Fragmento (${S.fragments})`, '#d8a8ff', 15);
         Snd.play('rare');
       } else if (p.kind === 'potion') {
-        addText(P.x, P.y - 36, '+1 Poção', '#6aff8a', 15);
+        addText(P.x, P.y - 36, S.potionStash && S.potions >= BELT ? '+1 Poção (guardada)' : '+1 Poção', '#6aff8a', 15);
         Snd.play('pickup');
       } else {
         const R = RARITIES[p.item.rarity];

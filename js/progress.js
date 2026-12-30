@@ -12,7 +12,7 @@ function newSave() {
     version: SAVE_VERSION,
     level: 1, xp: 0, points: 0,
     str: 0, vit: 0, agi: 0,
-    coins: 0, potions: 2,
+    coins: 0, potions: 2, potionStash: 0, elixirs: 0,
     inventory: [],
     stash: [],            // baú do Otto (itens que ficaram no chão)
     equip: { arma: startingWeapon(), armadura: null, anel: null },
@@ -54,7 +54,16 @@ function newSave() {
     seeds: 0,             // Sementes de Vida (+15 de vida cada)
     clockShift: 0,        // ajuste do relógio ao dormir
     restedUntil: 0,       // bônus de Descansado (em playTime)
-    house: { ups: {}, chest: [], garden: 0 },   // casa do Kael
+    house: { ups: {}, chest: [], garden: 0, deco: {} },   // casa do Kael
+    essence: 0,           // Essência do Abismo
+    abyssClaims: {},      // prêmios dos andares 10, 20, 30... já entregues
+    skins: {}, skin: '',  // visuais
+    pets: {}, pet: '',    // companheiros
+    loadout: [], loadoutSet: false,   // habilidades escolhidas para os 4 espaços
+    hunt: null, huntsDone: {},        // caçadas do Gael
+    rebirths: 0, vault: null,         // Renascer e o cofre com o que ficou da vida passada
+    tea: null,            // chá da Lia { id, until }
+    vq: { mine: 0, maps: {}, rosa: 0 },   // histórias dos moradores
   };
 }
 
@@ -67,6 +76,7 @@ function migrateSave(data) {
   const s = Object.assign(newSave(), data);
   s.settings = Object.assign(newSave().settings, data.settings || {});
   s.house = Object.assign(newSave().house, data.house || {});
+  s.vq = Object.assign(newSave().vq, data.vq || {});
   s.equip = Object.assign({ arma: startingWeapon(), armadura: null, anel: null }, data.equip || {});
   if (from < 3) {
     // v3: itens ganharam afixos e travas; baú do Otto; abates por zona
@@ -325,6 +335,7 @@ function itemScore(it) {
   if (it.slot === 'arma') { const wt = weaponType(it); s = (10 + it.dmg + weaponUpgradeBonus(it)) * wt.dmg / wt.cd - 10; }
   if (it.slot === 'armadura') { const b = armorUpgradeBonus(it); s = (it.def + b.def) * 3 + (it.hp + b.hp) / 2; }
   if (it.power) s += 8 * it.tier;
+  if (it.set) s += 12 * it.tier * (1 + Math.max(0, setCount(it.set) - (S.equip[it.slot] === it ? 1 : 0)));   // vale mais perto de fechar o conjunto
   s += (it.gems || []).filter(Boolean).length * 6 * it.tier;
   if (it.slot === 'anel') { const b = ringUpgradeBonus(it); s = it.crit + it.spd + b * 2; }
   for (const a of it.affixes || []) s += a.v * AFFIX_WEIGHT[a.id] * it.tier * 0.5;
@@ -433,11 +444,12 @@ function chestCost() { return 120 * chestTier(); }
 function skillRank(id) { return S.skillRanks[id] || 0; }
 function skillUnlocked(sk) { return skillRank(sk.id) > 0; }
 function skillSlotsOpen() { return SKILL_SLOTS.filter(l => S.level >= l).length; }
+// (a lista das que estão em uso fica em equippedSkills, em skills.js)
 function skillsLearned() { return SKILLS.filter(skillUnlocked).length; }
 function nextSlotLevel() { return SKILL_SLOTS.find(l => S.level < l); }
 function skillCooldown(sk) {
   const r = Math.max(1, skillRank(sk.id));
-  return sk.cd * (1 - (r - 1) * SKILL_CD_PER_RANK) * (P.st && P.st.powers.has('eco') ? 0.75 : 1);
+  return sk.cd * (1 - (r - 1) * SKILL_CD_PER_RANK) * (P.st && P.st.powers.has('eco') ? 0.75 : 1) * ((P.st && P.st.skillCd) || 1);
 }
 // Pode aprender (rank 0 → 1) ou melhorar (rank 1 → 3)?
 function skillFragmentCost(sk) { return SKILL_FRAGMENT_COST[Math.min(SKILL_MAX_RANK - 1, skillRank(sk.id))]; }
@@ -445,7 +457,7 @@ function skillFragmentCost(sk) { return SKILL_FRAGMENT_COST[Math.min(SKILL_MAX_R
 function skillBlockReason(sk) {
   const r = skillRank(sk.id);
   if (r >= SKILL_MAX_RANK) return 'Máximo';
-  if (r === 0 && skillsLearned() >= skillSlotsOpen()) return nextSlotLevel() ? `Próximo espaço no nível ${nextSlotLevel()}` : 'Sem espaço livre';
+  if (r === 0 && nextSlotLevel() && skillsLearned() >= skillSlotsOpen()) return `Próximo espaço no nível ${nextSlotLevel()}`;
   if (S.talentPoints <= 0) return 'Falta ponto de talento';
   if (S.fragments < skillFragmentCost(sk)) return `Faltam ${skillFragmentCost(sk) - S.fragments} fragmentos`;
   return null;
@@ -456,6 +468,7 @@ function raiseSkill(sk) {
   S.talentPoints--;
   S.fragments -= skillFragmentCost(sk);
   S.skillRanks[sk.id] = skillRank(sk.id) + 1;
+  if (S.skillRanks[sk.id] === 1) onSkillLearned(sk.id);
   saveGame();
   return true;
 }
@@ -490,7 +503,7 @@ function respecTalents() {
   // Fragmentos gastos também voltam
   for (const r of Object.values(S.skillRanks)) for (let i = 0; i < r; i++) S.fragments += SKILL_FRAGMENT_COST[i];
   S.talentPoints += spent;
-  S.talents = {}; S.skillRanks = {};
+  S.talents = {}; S.skillRanks = {}; S.loadout = []; S.loadoutSet = false;
   saveGame();
   return spent;
 }
@@ -527,7 +540,7 @@ function completeQuest(q) {
   const r = q.reward;
   const parts = [];
   if (r.coins) { S.coins += r.coins; parts.push(`${r.coins} moedas`); }
-  if (r.potions) { S.potions += r.potions; parts.push(`${r.potions} poções`); }
+  if (r.potions) { addPotions(r.potions); parts.push(`${r.potions} poções`); }
   if (r.xp) parts.push(`${r.xp} XP`);
   Snd.play('quest');
   toast(`${ico('quill')} Missão concluída: ${q.text}<br><small>Recompensa: ${parts.join(', ')}</small>`, '#7fe07f');

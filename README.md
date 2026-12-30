@@ -6,23 +6,29 @@ RPG de ação com visão de cima, feito em JavaScript puro e canvas, sem nenhuma
 
 ## O jogo
 
-- **5 zonas:** Floresta Maldita, Caverna Sombria, Deserto das Cinzas e Castelo Sombrio, cada uma com seu chefe. Depois de zerar, vem o **Abismo Infinito**, com andares sem fim, e o **Modo Pesadelo**.
+- **5 zonas:** Floresta Maldita, Caverna Sombria, Deserto das Cinzas e Castelo Sombrio, cada uma com seu chefe. Depois de zerar, vem o **Abismo Infinito**, o **Modo Pesadelo** e o **Renascer**.
 - **Chefes com duas fases:** na metade da vida, o chefe chama reforços e o cenário reage (pedras caindo, tempestade de cinzas...).
 - **Combate:** combo de 3 golpes, esquiva que cancela o golpe, esquiva perfeita (câmera lenta e contra-ataque) e inimigos que avisam antes de atacar. Também há críticos, elites com modificadores e o Gnomo Ladrão.
+- **Poções:** cabem 8 no cinto, com 12 segundos entre uma e outra. O resto fica guardado e volta na vila ou na fogueira.
 - **Itens:** quatro raridades (comum, raro, épico, lendário), afixos, poderes lendários e encaixes de gemas. A aparência do Kael muda conforme a armadura.
-- **Ferreiro Brom:** desmonta itens em minério, reforja afixos, encaixa gemas e funde 3 itens num de raridade maior.
-- **Habilidades e talentos:** aprendidos com Fragmentos de Técnica e pontos de talento. Cada ramo termina em talentos especiais que mudam o jeito de jogar.
+- **Ferreiro Brom:** aprimora o equipamento até +20 (do +11 em diante com Essência do Abismo), desmonta itens em minério, reforja afixos, encaixa gemas e funde 3 itens num de raridade maior.
+- **Habilidades e talentos:** 8 habilidades para 4 espaços, aprendidas com Fragmentos de Técnica e pontos de talento. Espada, machado, lâmina e montante lutam cada um do seu jeito. Cada ramo termina em talentos especiais que mudam o jeito de jogar.
 - **Missões:** as principais, mais missões extras por zona (relíquias, caçada a um inimigo com nome, escolta, defesa de santuário), desafios diários e semanais e conquistas.
-- **Floresta aberta:** um mapa grande e fixo com nove lugares para descobrir (toca de lobos, cemitério, cabana, torre...), a masmorra Cripta das Raízes e o covil do Rei Slime. Você escolhe quando enfrentar o chefe.
+- **Quatro zonas abertas:** mapas grandes e fixos, cada um com lugares para descobrir, acampamentos, baús, uma masmorra com guardião próprio e o covil do chefe. Você escolhe quando enfrentar o chefe.
+- **Abismo Infinito:** cada andar vencido fica guardado, uma regra nova a cada 5 andares e um prêmio exclusivo a cada 10. A mercadora Véspera vende conjuntos, visuais e enfeites para a casa.
+- **Caçadas do Gael:** cinco monstros únicos, cada um com um truque e um prêmio.
+- **Renascer:** depois de zerar, dá para voltar ao nível 1 com um bônus permanente e inimigos mais fortes.
+- **Companheiros:** um lobo ou uma coruja que ajuda na luta e busca moedas.
 - **Fogueiras:** curam, servem para viajar e são onde o Kael acorda se cair. Em troca, os inimigos comuns da região voltam.
 - **Casa do Kael:** baú próprio, cama (escolha sair de dia ou de noite), parede com os chefes vencidos e seis melhorias.
 - **Exploração:**
   - um marco feito à mão por zona (lago, ponte sobre o abismo, oásis, sala do trono);
   - um baú secreto escondido em cada zona;
-  - mapa grande que se revela conforme você anda e fica guardado no save (na Floresta).
+  - mapa grande que se revela conforme você anda e fica guardado no save;
+  - quatro portas seladas, cada uma aberta por uma chave escondida em outra zona.
 - **Mundo vivo:**
-  - dia e noite na vila e na Floresta (de noite: mais perigo e mais recompensa) e clima nas zonas;
-  - moradores que aparecem conforme você progride;
+  - dia e noite na vila e nas zonas abertas, menos na caverna (de noite: mais perigo e mais recompensa) e clima nas zonas;
+  - moradores que aparecem conforme você progride e abrem algo na vila (chás, mina, mapas, missões);
   - a vila muda a cada chefe vencido.
 - **Extras:** bestiário, 3 espaços de save, música própria para cada zona e cada chefe (gerada na hora, sem arquivos de áudio), e opções de acessibilidade (tremor de tela, flashes, vibração).
 
@@ -71,8 +77,8 @@ Também funciona no **GitHub Pages**: em *Settings → Pages*, escolha a branch 
 
 O jogo guarda os arquivos no aparelho para funcionar offline. Para os jogadores receberem a versão nova:
 
-1. Em `sw.js`, aumente o número do cache (`kael-v11` → `kael-v12`).
-2. Em `index.html`, aumente o `?v=` dos arquivos (`?v=18` → `?v=19`).
+1. Em `sw.js`, aumente o número do cache (`kael-v13` → `kael-v14`).
+2. Em `index.html`, aumente o `?v=` dos arquivos (`?v=20` → `?v=21`).
 3. Se criar um arquivo novo em `js/`, coloque-o também na lista `FILES` do `sw.js`.
 
 Ao mudar o formato do save, aumente `SAVE_VERSION` em `js/config.js` e trate a conversão em `migrateSave` (`js/progress.js`), para ninguém perder o progresso.
@@ -103,6 +109,11 @@ js/
   moves.js        esquiva perfeita, talentos especiais e inimigos com truques
   open.js         zonas abertas: lugares, fogueiras, covil, mapa grande e masmorra
   home.js         casa do Kael e suas melhorias
+  lands.js        Caverna, Deserto e Castelo abertos, masmorras e portas seladas
+  skills.js       as 4 habilidades novas, os espaços e o jeito de cada arma
+  endgame.js      aprimorar até +20, Abismo, Véspera, conjuntos, visuais e Renascer
+  hunts.js        caçadas e truques dos guardiões
+  life.js         companheiros e histórias dos moradores
   titlescene.js   cenário da tela inicial
   ui.js           janelas (inventário, loja, talentos...) e tela inicial
   input.js        teclado, mouse, toque e joystick

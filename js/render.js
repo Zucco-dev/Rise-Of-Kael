@@ -656,11 +656,12 @@ const PAULDRON_COLORS = ['#5a5a64', '#5a6a84', '#5a4a72', '#3a3040'];
 const TRIM_COLORS = [null, '#8ab0d8', '#b48ad8', '#d8a54a'];
 function drawKaelBody(x, y, bob, fx, walk) {
   const a = S.equip.armadura, r = a ? a.rarity : -1;
-  const torso = a ? ARMOR_COLORS[a.rarity] : '#3a2e28';
+  const sk = kaelSkin(), hood = sk ? sk.hood : '#221e2a';
+  const torso = sk ? sk.torso : a ? ARMOR_COLORS[a.rarity] : '#3a2e28';
   const capeSway = (P.moving ? -P.face.x * 4 : 0) + Math.sin(Game.time * 3) * 1.5;
   // Capa (mais longa e colorida com armaduras melhores)
   const capeLen = r >= 2 ? 5 : 0;
-  Poly([x - 9, y - 9 - bob, x + 9, y - 9 - bob, x + 12 + capeSway, y + 14 + capeLen, x + 4 + capeSway, y + 12 + capeLen, x - 2 + capeSway, y + 15 + capeLen, x - 12 + capeSway, y + 13 + capeLen], r >= 0 ? CAPE_COLORS[r] : '#1a1622', 1.5);
+  Poly([x - 9, y - 9 - bob, x + 9, y - 9 - bob, x + 12 + capeSway, y + 14 + capeLen, x + 4 + capeSway, y + 12 + capeLen, x - 2 + capeSway, y + 15 + capeLen, x - 12 + capeSway, y + 13 + capeLen], sk ? sk.cape : r >= 0 ? CAPE_COLORS[r] : '#1a1622', 1.5);
   if (r >= 2) { ctx.fillStyle = r === 3 ? '#d8a54a' : '#8a7a9a'; ctx.fillRect(x - 11 + capeSway, y + 11 + capeLen, 23, 2); }
   else if (S.level >= 10) { ctx.fillStyle = '#7a1428'; ctx.fillRect(x - 10 + capeSway, y + 10, 22, 3); }
   if (r === 3 && Math.random() < 0.2) particles.push({ x: x + capeSway + rand(-10, 10), y: y + 14, vx: rand(-10, 10), vy: rand(-40, -15), life: 0.6, max: 0.6, color: '#ff9a2e', size: 2, glow: true });
@@ -694,18 +695,19 @@ function drawKaelBody(x, y, bob, fx, walk) {
   const ring = S.equip.anel;
   if (ring && ring.rarity >= 2) addGlow(x + fx * 11, y - 1 - bob, 10, RARITIES[ring.rarity].color, 0.5);
   // Capuz e rosto
-  C(x, y - 19 - bob, 10.5, '#221e2a', 1.5);
-  Poly([x - fx * 6, y - 26 - bob, x - fx * 15, y - 18 - bob, x - fx * 7, y - 14 - bob], '#221e2a', 1.2);
+  C(x, y - 19 - bob, 10.5, hood, 1.5);
+  Poly([x - fx * 6, y - 26 - bob, x - fx * 15, y - 18 - bob, x - fx * 7, y - 14 - bob], hood, 1.2);
   if (P.face.y > -0.6) {
     const ox = P.face.x * 2.5;
     E(x + ox, y - 17 - bob, 6.5, 6, '#c89a74', 1);
-    ctx.fillStyle = '#221e2a'; ctx.beginPath(); ctx.ellipse(x + ox, y - 21 - bob, 7.5, 3.5, 0, Math.PI, 0); ctx.fill();
-    ctx.fillStyle = '#e8f8ff';
+    ctx.fillStyle = hood; ctx.beginPath(); ctx.ellipse(x + ox, y - 21 - bob, 7.5, 3.5, 0, Math.PI, 0); ctx.fill();
+    ctx.fillStyle = sk ? sk.eye : '#e8f8ff';
     ctx.fillRect(x - 3.5 + ox * 1.3, y - 18 - bob, 2, 2.5); ctx.fillRect(x + 1.5 + ox * 1.3, y - 18 - bob, 2, 2.5);
     addGlow(x + ox, y - 17 - bob, 9, '#8ad7ff', 0.25);
   }
   // Elmo de metal por cima do capuz (armadura épica ou lendária)
-  if (r >= 2) {
+  if (sk) drawSkinFX(x, y, bob, sk);
+  else if (r >= 2) {
     const hc = r === 3 ? '#4a4252' : '#6a6a7a', trim = TRIM_COLORS[r];
     shape(hc, () => ctx.arc(x, y - 21 - bob, 10.5, Math.PI * 1.02, Math.PI * 1.98), 1.4);
     ctx.fillStyle = trim; ctx.fillRect(x - 10.5, y - 22.5 - bob, 21, 2);
@@ -987,6 +989,7 @@ function drawWorld() {
   sideDrawables(list);
   drawSecret(list);
   drawOpenList(list);
+  drawLifeList(list);
   const ev = world.event;
   if (ev && ev.x !== undefined) list.push({ y: ev.y, f: () => drawEventObject(ev) });
   for (const c of world.openChests) list.push({ y: c.y, f: () => drawOpenChest(c) });
@@ -1008,7 +1011,7 @@ function drawWorld() {
 
   // Luz do Kael (tremula um pouco, como tocha)
   const flick = 1 + Math.sin(Game.time * 9) * 0.02 + Math.sin(Game.time * 23) * 0.015;
-  addLight(P.x, P.y - 10, Z.light * flick, 1);
+  addLight(P.x, P.y - 10, Z.light * flick * (hasRule('breu') ? 0.6 : 1), 1);
   for (const p of world.projectiles) addLight(p.x, p.y, 70, 0.7);
 }
 
@@ -1166,7 +1169,7 @@ function drawMinimap(x, y, mw) {
   ctx.lineTo(px + Math.cos(a - 2.4) * 4, py + Math.sin(a - 2.4) * 4);
   ctx.fill();
   // Relógio da vila / área explorada
-  const lab = world.Z.dungeon || world.Z.fixedDark ? '' : world.Z.open ? `${timeOfDayLabel()} · ${Math.round(fogExplored() * 100)}% explorado` : world.Z.safe ? `${timeOfDayLabel()}${world.weather && world.weather.type === 'chuva' ? ' · chuva' : ''}` : world.Z.endless ? '' : `Explorado ${Math.round(fogExplored() * 100)}%`;
+  const lab = world.Z.dungeon || world.Z.fixedDark ? '' : world.Z.open ? `${world.Z.noSky ? '' : timeOfDayLabel() + ' · '}${Math.round(fogExplored() * 100)}% explorado` : world.Z.safe ? `${timeOfDayLabel()}${world.weather && world.weather.type === 'chuva' ? ' · chuva' : ''}` : world.Z.endless ? '' : `Explorado ${Math.round(fogExplored() * 100)}%`;
   if (lab) outlinedText(lab, x + mw / 2, y + mh + 16, '#b8a888', 11);
   return mh;
 }
@@ -1243,16 +1246,19 @@ function drawJoystick() {
 
 // Barra de habilidades (computador)
 function drawSkillBar() {
-  const list = SKILLS.map((sk, i) => ({ sk, i }));
+  const list = equippedSkills().map((sk, i) => ({ sk, i }));
   const size = 44, gap = 8, x0 = 16, y0 = H - size - 16;
   list.forEach(({ sk, i }) => {
-    const x = x0 + i * (size + gap), ok = skillUnlocked(sk);
+    const x = x0 + i * (size + gap), ok = true;
+    if (!sk) {
+      hudPanel(x, y0, size, size);
+      ctx.globalAlpha = 0.4; drawIco(i < skillSlotsOpen() ? 'rune' : 'lock', x + size / 2, y0 + size / 2, 24, '#8a8070'); ctx.globalAlpha = 1;
+      outlinedText(i + 1, x + 8, y0 + 13, '#8a8070', 11);
+      return;
+    }
     const left = P.skillCd[sk.id] || 0;
     hudPanel(x, y0, size, size);
-    const canLearn = canRaiseSkill(sk) && !ok;
-    ctx.globalAlpha = ok || canLearn ? 1 : 0.35;
-    drawIco(ok ? sk.icon : canLearn ? 'rune' : 'lock', x + size / 2, y0 + size / 2, 24, ok ? '#f0d8a0' : canLearn ? '#ffd84a' : '#8a8070');
-    ctx.globalAlpha = 1;
+    drawIco(sk.icon, x + size / 2, y0 + size / 2, 24, '#f0d8a0');
     const cdMax = skillCooldown(sk);
     if (ok) for (let r = 0; r < skillRank(sk.id); r++) { ctx.fillStyle = '#d8a54a'; ctx.fillRect(x + size - 8, y0 + size - 8 - r * 6, 4, 4); }
     if (ok && left > 0) {
@@ -1265,11 +1271,13 @@ function drawSkillBar() {
       ctx.strokeStyle = 'rgba(216,165,74,0.9)'; ctx.lineWidth = 2;
       ctx.strokeRect(x + 1, y0 + 1, size - 2, size - 2);
     }
-    outlinedText(sk.key, x + 8, y0 + 13, '#e8b830', 11);
+    outlinedText(i + 1, x + 8, y0 + 13, '#e8b830', 11);
   });
   let ty = y0 - 10;
   if (P.furyT > 0) { iconText('flame', `Fúria ${P.furyT.toFixed(1)}s`, x0, ty, '#ff8a4a', 13, 'left'); ty -= 20; }
   if (P.buff) { const B = SHRINE_BUFFS[P.buff.type]; iconText('shrine', `${B.name}: ${B.desc} · ${Math.ceil(P.buff.t)}s`, x0, ty, B.color, 13, 'left'); ty -= 20; }
+  if (elixirOn()) { iconText('potion', `Elixir do Fundo (${S.elixirs})`, x0, ty, '#c88aff', 13, 'left'); ty -= 20; }
+  if (teaActive()) { iconText('potion', `${TEAS[S.tea.id].name} · ${Math.ceil((S.tea.until - S.playTime) / 60)} min`, x0, ty, '#9adf6a', 13, 'left'); ty -= 20; }
   if (P.slowT > 0) iconText('web', 'Lento', x0, ty, '#e8e8f0', 13, 'left');
   if (SKILLS.some(canRaiseSkill)) iconText('rune', 'Habilidade disponível nos Talentos (T)', x0 + 4 * (size + gap) + 4, y0 + size / 2 + 5, '#ffd84a', 13, 'left');
 }
@@ -1295,7 +1303,7 @@ function drawHUD() {
   drawCoinIcon(31, 101, 6);
   ctx.fillStyle = '#e8b830'; ctx.font = `bold 14px ${HUD_FONT}`; ctx.fillText(`${S.coins}`, 43, 106);
   drawPotionIcon(110, 101, 0.9);
-  ctx.fillStyle = '#ff8aa0'; ctx.fillText(`${S.potions}`, 122, 106);
+  ctx.fillStyle = '#ff8aa0'; ctx.fillText(P.potionCd > 0 ? `${Math.ceil(P.potionCd)}s` : `${S.potions}`, 122, 106);   // esfriando: mostra os segundos
   drawIco('scroll', small ? 152 : 160, 101, 15, '#e0c890');
   ctx.font = `bold 14px ${HUD_FONT}`; ctx.textAlign = 'left';
   ctx.fillStyle = '#e0c890'; ctx.fillText(`${S.fragments}`, small ? 162 : 170, 106);
@@ -1366,7 +1374,7 @@ function drawHUD() {
   drawOpenHUD(cx, small);
   const npc = nearNPC();
   if (npc && Game.state === 'playing' && !Game.panel) {
-    const msg = Input.isTouch ? `Toque no ${npc.name.split(',')[0]} para falar` : `[E] ou clique para falar com ${npc.name.split(',')[0]}`;
+    const msg = Input.isTouch ? `Toque em ${npc.name.split(',')[0]} para falar` : `[E] ou clique para falar com ${npc.name.split(',')[0]}`;
     ctx.font = `14px ${HUD_FONT}`;
     const tw = ctx.measureText(msg).width + 28;
     hudPanel(cx - tw / 2, H - 120, tw, 32);

@@ -128,8 +128,9 @@ function zoneMult(id, floor = 1) {
     const f = floor - 1;
     return { hp: ABYSS.hp * Math.pow(ABYSS.hpGrowth, f), dmg: ABYSS.dmg * Math.pow(ABYSS.dmgGrowth, f), reward: ABYSS.reward * Math.pow(ABYSS.rewardGrowth, f) };
   }
-  if (S.nightmare && !Z.safe) return { hp: NIGHTMARE.hp[Z.tier], dmg: NIGHTMARE.dmg[Z.tier], reward: NIGHTMARE.reward[Z.tier] };
-  return { hp: 1, dmg: 1, reward: 1 };
+  const r = Z.safe ? { hp: 1, dmg: 1, reward: 1 } : rebirthMult();   // cada Renascer deixa o mundo mais duro
+  if (S.nightmare && !Z.safe) return { hp: NIGHTMARE.hp[Z.tier] * r.hp, dmg: NIGHTMARE.dmg[Z.tier] * r.dmg, reward: NIGHTMARE.reward[Z.tier] * r.reward };
+  return r;
 }
 
 function baseWorld(id) {
@@ -137,10 +138,10 @@ function baseWorld(id) {
   return {
     id, Z, w: Z.w, h: Z.h,
     obstacles: [], tufts: [], patches: [], portals: [], npcs: [],
-    enemies: [], corpses: [], pickups: [], projectiles: [], telegraphs: [], fires: [], blades: [], echoes: [], rings: [], hazards: [], bombs: [],
+    enemies: [], corpses: [], pickups: [], projectiles: [], strikes: [], ice: [], telegraphs: [], fires: [], blades: [], echoes: [], rings: [], hazards: [], bombs: [],
     boss: null, bossSpawned: false, kills: Z.endless ? 0 : (S.zoneKills[id] || 0), spawnTimer: 0,
-    portalCooldown: 0.8, lockMsgT: 0, t: 0, floor: Z.endless ? S.abyssCheckpoint : 1,
-    mult: zoneMult(id, Z.endless ? S.abyssCheckpoint : 1),
+    portalCooldown: 0.8, lockMsgT: 0, t: 0, floor: Z.endless ? abyssStartFloor() : 1,
+    mult: zoneMult(id, Z.endless ? abyssStartFloor() : 1),
     bolts: [], openChests: [], event: null, eventT: ZONE_EVENTS.first, portalDwell: null,
     itemTier: Z.endless || (S.nightmare && !Z.safe) ? 5 : (Z.tier || 1),
   };
@@ -259,13 +260,15 @@ function changeZone(id, fromId, at) {
   setupOpen();
   setupSecret();
   setupSide();
+  P.clone = null; P.lantern = null;
+  setupLife();
   P.kbx = P.kby = 0;
   P.dashT = 0; P.wave = null;
   updateCamera(0, true);
   const Z = world.Z;
   let sub = 'Área segura';
   if (Z.sub) sub = (S.nightmare && !Z.safe ? 'Pesadelo · ' : '') + Z.sub;
-  else if (Z.endless) sub = `Andar ${world.floor} · ${Z.bossKills} abates por andar · recorde: andar ${S.abyssBest}`;
+  else if (Z.endless) sub = `Andar ${world.floor} · ${rulesText(world.floor) || `${Z.bossKills} abates por andar · recorde: andar ${S.abyssBest}`}`;
   else if (!Z.safe) sub = `${S.nightmare ? 'Pesadelo · ' : ''}Nível recomendado ${S.nightmare ? 30 : Z.level} · ${Math.min(world.kills, Z.bossKills)}/${Z.bossKills} abates para chamar o chefe`;
   showBanner(Z.name, sub);
   Snd.setZone(Z.music ?? id);
@@ -281,7 +284,7 @@ function updatePortals(dt) {
   world.lockMsgT -= dt;
   if (world.portalCooldown > 0 || Game.fade) return;
   const p = world.portals.find(p => Math.hypot(P.x - p.x, P.y - p.y) <= p.r);
-  if (!p) { world.portalDwell = null; return; }
+  if (!p) { world.portalDwell = null; world.portalHeld = null; return; }
   if (!zoneUnlocked(p.to)) {
     if (world.lockMsgT <= 0) {
       addText(p.x, p.y - 60, lockReason(p.to), '#ffb4b4', 15);
@@ -294,6 +297,8 @@ function updatePortals(dt) {
   if (Math.hypot(P.kbx, P.kby) < 60 && P.dodgeT <= 0 && P.dashT <= 0) world.portalDwell.t += dt;
   if (world.portalDwell.t >= PORTAL_DWELL) {
     world.portalDwell = null;
+    // O Abismo pergunta de qual andar você quer descer
+    if (p.to === 5) { if (world.portalHeld !== p) { world.portalHeld = p; Snd.play('ui'); openPanel('abyss'); } return; }
     Snd.play('portal');
     goToZone(p.to, world.id, p.arrive);
   }
